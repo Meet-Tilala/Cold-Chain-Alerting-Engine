@@ -1,1 +1,4 @@
 pyyaml==6.0.3
+fastapi==0.165.2
+uvicorn==0.54.0
+pydantic==2.13.5

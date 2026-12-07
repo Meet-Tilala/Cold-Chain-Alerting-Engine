@@ -1,0 +1,17 @@
+# Free fallback host (Render Blueprint). Free web services sleep when idle and
+# have no persistent disk, so SQLite resets on redeploy: fine for a demo only.
+services:
+  - type: web
+    name: coldchain-alerting
+    runtime: docker
+    plan: free
+    healthCheckPath: /health
+    envVars:
+      - key: INGEST_API_KEY
+        sync: false          # set in the Render dashboard, never in git
+      - key: READ_API_KEY
+        sync: false
+      - key: DB_PATH
+        value: /tmp/coldchain.db
+      - key: WATCH_SILENCE
+        value: "false"       # demo replays July 2026 data; true for live sensors

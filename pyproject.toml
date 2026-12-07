@@ -1,12 +1,12 @@
 [project]
 name = "coldchain"
-version = "1.0.0"
+version = "2.0.0"
 description = "Cold-chain alerting engine for refrigerated trucks"
 requires-python = ">=3.10"
-dependencies = ["pyyaml>=6.0"]
+dependencies = ["pyyaml>=6.0", "fastapi>=0.110", "uvicorn>=0.29", "pydantic>=2.6"]
 
 [project.optional-dependencies]
-dev = ["pytest>=8", "hypothesis>=6", "ruff>=0.5"]
+dev = ["pytest>=8", "hypothesis>=6", "httpx>=0.27", "ruff>=0.5"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

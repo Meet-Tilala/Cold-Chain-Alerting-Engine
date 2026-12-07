@@ -14,6 +14,7 @@ from .config import load_config
 from .engine import evaluate_all, fmt_c, fmt_time
 from .ingest import IngestResult, ingest, load_records, parse_timestamp
 from .models import AlertStatus, AlertType, TruckResult
+from .summary import add_summaries
 
 
 def resolve_as_of(value: str, result: IngestResult) -> datetime | None:
@@ -31,6 +32,8 @@ def build_report(path: str, profile_path: str | None, as_of: str = "data") -> di
     ingested = ingest(load_records(path))
     when = resolve_as_of(as_of, ingested)
     trucks = evaluate_all(ingested.by_truck, config, when)
+    for t in trucks:
+        add_summaries(t.alerts, config.profile_for(t.truck_id))
     return {
         "source": path,
         "as_of": when.isoformat() if when else None,
