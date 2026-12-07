@@ -1,0 +1,275 @@
+{
+ "description": "Hand-made edge cases for the demo: freezing, critical fast path, sensor silence, dirty data (duplicate, conflicting duplicate, out-of-range, bad timestamp), full alert lifecycle. Rows are shuffled on purpose.",
+ "readings": [
+  {
+   "truck_id": "E-01-FREEZE",
+   "timestamp": "2026-07-20T08:25:00",
+   "temperature_c": 2.6,
+   "humidity_pct": 55
+  },
+  {
+   "truck_id": "E-05-RESOLVED",
+   "timestamp": "2026-07-20T08:20:00",
+   "temperature_c": 8.9,
+   "humidity_pct": 55
+  },
+  {
+   "truck_id": "E-02-CRITICAL",
+   "timestamp": "2026-07-20T08:15:00",
+   "temperature_c": 11.2,
+   "humidity_pct": 55
+  },
+  {
+   "truck_id": "E-03-SILENT",
+   "timestamp": "2026-07-20T08:35:00",
+   "temperature_c": 5.1,
+   "humidity_pct": 55
+  },
+  {
+   "truck_id": "E-02-CRITICAL",
+   "timestamp": "2026-07-20T08:30:00",
+   "temperature_c": 7.0,
+   "humidity_pct": 55
+  },
+  {
+   "truck_id": "E-02-CRITICAL",
+   "timestamp": "2026-07-20T08:05:00",
+   "temperature_c": 10.4,
+   "humidity_pct": 55
+  },
+  {
+   "truck_id": "E-05-RESOLVED",
+   "timestamp": "2026-07-20T08:00:00",
+   "temperature_c": 6.0,
+   "humidity_pct": 55
+  },
+  {
+   "truck_id": "E-03-SILENT",
+   "timestamp": "2026-07-20T08:45:00",
+   "temperature_c": 5.1,
+   "humidity_pct": 55
+  },
+  {
+   "truck_id": "E-01-FREEZE",
+   "timestamp": "2026-07-20T08:40:00",
+   "temperature_c": 3.4,
+   "humidity_pct": 55
+  },
+  {
+   "truck_id": "E-02-CRITICAL",
+   "timestamp": "2026-07-20T08:10:00",
+   "temperature_c": 10.9,
+   "humidity_pct": 55
+  },
+  {
+   "truck_id": "E-05-RESOLVED",
+   "timestamp": "2026-07-20T08:40:00",
+   "temperature_c": 6.5,
+   "humidity_pct": 55
+  },
+  {
+   "truck_id": "E-01-FREEZE",
+   "timestamp": "2026-07-20T08:00:00",
+   "temperature_c": 3.0,
+   "humidity_pct": 55
+  },
+  {
+   "truck_id": "E-04-DIRTY",
+   "timestamp": "2026-07-20T08:20:00",
+   "temperature_c": 99.0,
+   "humidity_pct": 55
+  },
+  {
+   "truck_id": "E-02-CRITICAL",
+   "timestamp": "2026-07-20T08:25:00",
+   "temperature_c": 7.2,
+   "humidity_pct": 55
+  },
+  {
+   "truck_id": "E-05-RESOLVED",
+   "timestamp": "2026-07-20T08:35:00",
+   "temperature_c": 6.9,
+   "humidity_pct": 55
+  },
+  {
+   "truck_id": "E-03-SILENT",
+   "timestamp": "2026-07-20T08:05:00",
+   "temperature_c": 5.2,
+   "humidity_pct": 55
+  },
+  {
+   "truck_id": "E-04-DIRTY",
+   "timestamp": "2026-07-20T08:00:00",
+   "temperature_c": 6.0,
+   "humidity_pct": 55
+  },
+  {
+   "truck_id": "E-05-RESOLVED",
+   "timestamp": "2026-07-20T08:05:00",
+   "temperature_c": 8.6,
+   "humidity_pct": 55
+  },
+  {
+   "truck_id": "E-04-DIRTY",
+   "timestamp": "2026-07-20T08:10:00",
+   "temperature_c": 8.4,
+   "humidity_pct": 55
+  },
+  {
+   "truck_id": "E-04-DIRTY",
+   "timestamp": "2026-07-20T08:10:00",
+   "temperature_c": 6.2,
+   "humidity_pct": 55
+  },
+  {
+   "truck_id": "E-03-SILENT",
+   "timestamp": "2026-07-20T08:00:00",
+   "temperature_c": 5.0,
+   "humidity_pct": 55
+  },
+  {
+   "truck_id": "E-05-RESOLVED",
+   "timestamp": "2026-07-20T08:10:00",
+   "temperature_c": 9.1,
+   "humidity_pct": 55
+  },
+  {
+   "truck_id": "E-01-FREEZE",
+   "timestamp": "2026-07-20T08:35:00",
+   "temperature_c": 3.2,
+   "humidity_pct": 55
+  },
+  {
+   "truck_id": "E-04-DIRTY",
+   "timestamp": "2026-07-20T08:05:00",
+   "temperature_c": 6.1,
+   "humidity_pct": 55
+  },
+  {
+   "truck_id": "E-05-RESOLVED",
+   "timestamp": "2026-07-20T08:30:00",
+   "temperature_c": 7.1,
+   "humidity_pct": 55
+  },
+  {
+   "truck_id": "E-02-CRITICAL",
+   "timestamp": "2026-07-20T08:20:00",
+   "temperature_c": 9.0,
+   "humidity_pct": 55
+  },
+  {
+   "truck_id": "E-01-FREEZE",
+   "timestamp": "2026-07-20T08:10:00",
+   "temperature_c": 1.2,
+   "humidity_pct": 55
+  },
+  {
+   "truck_id": "E-01-FREEZE",
+   "timestamp": "2026-07-20T08:05:00",
+   "temperature_c": 1.8,
+   "humidity_pct": 55
+  },
+  {
+   "truck_id": "E-05-RESOLVED",
+   "timestamp": "2026-07-20T08:15:00",
+   "temperature_c": 9.4,
+   "humidity_pct": 55
+  },
+  {
+   "truck_id": "E-02-CRITICAL",
+   "timestamp": "2026-07-20T08:35:00",
+   "temperature_c": 6.8,
+   "humidity_pct": 55
+  },
+  {
+   "truck_id": "E-04-DIRTY",
+   "timestamp": "not-a-time",
+   "temperature_c": 6.0,
+   "humidity_pct": 55
+  },
+  {
+   "truck_id": "E-05-RESOLVED",
+   "timestamp": "2026-07-20T08:25:00",
+   "temperature_c": 7.4,
+   "humidity_pct": 55
+  },
+  {
+   "truck_id": "E-04-DIRTY",
+   "timestamp": "2026-07-20T08:05:00",
+   "temperature_c": 6.1,
+   "humidity_pct": 55
+  },
+  {
+   "truck_id": "E-01-FREEZE",
+   "timestamp": "2026-07-20T08:30:00",
+   "temperature_c": 3.0,
+   "humidity_pct": 55
+  },
+  {
+   "truck_id": "E-01-FREEZE",
+   "timestamp": "2026-07-20T08:20:00",
+   "temperature_c": 1.1,
+   "humidity_pct": 55
+  },
+  {
+   "truck_id": "E-01-FREEZE",
+   "timestamp": "2026-07-20T08:15:00",
+   "temperature_c": 0.9,
+   "humidity_pct": 55
+  },
+  {
+   "truck_id": "E-04-DIRTY",
+   "timestamp": "2026-07-20T08:15:00",
+   "temperature_c": 6.1,
+   "humidity_pct": 55
+  },
+  {
+   "truck_id": "E-02-CRITICAL",
+   "timestamp": "2026-07-20T08:00:00",
+   "temperature_c": 7.0,
+   "humidity_pct": 55
+  },
+  {
+   "truck_id": "E-03-SILENT",
+   "timestamp": "2026-07-20T08:40:00",
+   "temperature_c": 5.0,
+   "humidity_pct": 55
+  },
+  {
+   "truck_id": "E-04-DIRTY",
+   "timestamp": "2026-07-20T08:20:00",
+   "temperature_c": 6.2,
+   "humidity_pct": 55
+  },
+  {
+   "truck_id": "E-04-DIRTY",
+   "timestamp": "2026-07-20T08:25:00",
+   "temperature_c": 6.25,
+   "humidity_pct": 55
+  },
+  {
+   "truck_id": "E-04-DIRTY",
+   "timestamp": "2026-07-20T08:30:00",
+   "temperature_c": 6.3,
+   "humidity_pct": 55
+  },
+  {
+   "truck_id": "E-04-DIRTY",
+   "timestamp": "2026-07-20T08:35:00",
+   "temperature_c": 6.35,
+   "humidity_pct": 55
+  },
+  {
+   "truck_id": "E-04-DIRTY",
+   "timestamp": "2026-07-20T08:40:00",
+   "temperature_c": 6.4,
+   "humidity_pct": 55
+  },
+  {
+   "truck_id": "E-04-DIRTY",
+   "timestamp": "2026-07-20T08:45:00",
+   "temperature_c": 6.45,
+   "humidity_pct": 55
+  }
+ ]
+}

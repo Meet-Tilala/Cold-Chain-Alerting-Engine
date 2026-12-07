@@ -1,0 +1,40 @@
+COLD-CHAIN ALERT REPORT
+Source: data/sensor_readings.json   Evaluated as of: 2026-07-20T08:50:00+00:00 (UTC)
+Readings accepted: 54   rejected: 0   exact duplicates dropped: 0   conflicting duplicates: 0
+Alerts: 3 (3 open) across 5 trucks
+
+TRUCK  STATE          ALERTS  VERDICT
+-------------------------------------
+T-01   RECOVERING     1       ALERT: 1 temperature alert (too warm; 1 open). State RECOVERING.
+T-02   OK             0       no alert; 1 short excursion suppressed as blip. State OK.
+T-03   OK             0       no alert; always within 2.0 °C to 8.0 °C. State OK.
+T-04   RECOVERING     1       ALERT: 1 temperature alert (too warm; 1 open); 1 short excursion suppressed as blip. State RECOVERING.
+T-05   RECOVERING     1       ALERT: 1 temperature alert (too warm; 1 open). State RECOVERING.
+
+== T-01  (profile pharma, 11 readings, last seen 08:50)
+   [WARNING] TOO WARM OPEN  id=T-01:TEMP_EXCURSION:20260720T081000Z
+   Why: T-01 above 8.0 °C for 30 min (08:10 to 08:40 UTC), peak 9.6 °C, 7 readings. WARNING. Rule: > 8.0 °C for ≥ 15 min, or 2 consecutive readings > 10.0 °C. Fired at 08:25. Recovering since 08:45; it resolves after 10 min at or below 7.5 °C, so it stays open.
+   Evidence: 08:10 8.5 °C, 08:15 9.0 °C, 08:20 9.4 °C, 08:25 9.6 °C, 08:30 9.3 °C, 08:35 8.8 °C, 08:40 8.2 °C
+     08:25 OPENED: above 8.0 °C for 15 min by timestamps
+     08:45 RECOVERY_STARTED: 7.5 °C is at or below 7.5 °C
+
+== T-02  (profile pharma, 11 readings, last seen 08:50)
+   [no alert] 1 reading(s) above 8.0 °C from 08:10, peak 8.9 °C, 0 min long; back to 6.5 °C at 08:15, before 15 min. No alert.
+
+== T-03  (profile pharma, 11 readings, last seen 08:50)
+   no alert; always within 2.0 °C to 8.0 °C. State OK.
+
+== T-04  (profile pharma, 10 readings, last seen 08:50)
+   [WARNING] TOO WARM OPEN  id=T-04:TEMP_EXCURSION:20260720T082500Z
+   Why: T-04 above 8.0 °C for 20 min (08:25 to 08:45 UTC), peak 9.1 °C, 4 readings, 1 missing reading bridged at 08:35. WARNING. Rule: > 8.0 °C for ≥ 15 min, or 2 consecutive readings > 10.0 °C. Fired at 08:40. Recovering since 08:50; it resolves after 10 min at or below 7.5 °C, so it stays open.
+   Evidence: 08:25 8.7 °C, 08:30 8.9 °C, 08:40 9.1 °C, 08:45 8.5 °C
+     08:40 OPENED: above 8.0 °C for 15 min by timestamps
+     08:50 RECOVERY_STARTED: 7.2 °C is at or below 7.5 °C
+   [no alert] 2 reading(s) above 8.0 °C from 08:05, peak 8.6 °C, 5 min long; back to 7.0 °C at 08:15, before 15 min. No alert.
+
+== T-05  (profile pharma, 11 readings, last seen 08:50)
+   [WARNING] TOO WARM OPEN  id=T-05:TEMP_EXCURSION:20260720T081000Z
+   Why: T-05 above 8.0 °C for 30 min (08:10 to 08:40 UTC), peak 9.6 °C, 7 readings. WARNING. Rule: > 8.0 °C for ≥ 15 min, or 2 consecutive readings > 10.0 °C. Fired at 08:25. Recovering since 08:45; it resolves after 10 min at or below 7.5 °C, so it stays open.
+   Evidence: 08:10 8.5 °C, 08:15 9.0 °C, 08:20 9.4 °C, 08:25 9.6 °C, 08:30 9.3 °C, 08:35 8.8 °C, 08:40 8.2 °C
+     08:25 OPENED: above 8.0 °C for 15 min by timestamps
+     08:45 RECOVERY_STARTED: 7.5 °C is at or below 7.5 °C

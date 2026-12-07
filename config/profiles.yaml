@@ -1,0 +1,48 @@
+# Cargo profiles for the cold-chain alerting engine.
+# Every threshold lives here so ops can tune it without a code change.
+# Times are in minutes, temperatures in degrees Celsius.
+
+# Trucks not listed under `trucks` get this profile (A12: fail safe = strictest).
+unknown_truck_profile: pharma
+
+profiles:
+  pharma:
+    description: "Pharmaceuticals, 2 to 8 °C label range"
+    max_temp_c: 8.0              # A1: a reading above this is "hot" (8.0 itself is fine)
+    min_duration_min: 15         # A2: hot for at least this long, by timestamps, before alerting
+    max_gap_min: 10              # A3: gaps up to this are bridged inside an episode
+    silence_min: 10              # A4: no reading for longer than this raises SENSOR_SILENT
+    clear_temp_c: 7.5            # A6: hysteresis, must be at or below this ...
+    clear_duration_min: 10       # A6: ... for at least this long to resolve
+    critical_temp_c: 10.0        # A7: any reading above this makes the alert CRITICAL
+    critical_consecutive: 2      # A7: this many consecutive readings above critical alert at once
+    critical_duration_min: 60    # A7: an episode longer than this escalates to CRITICAL
+    expected_interval_min: 5     # nominal cadence, used only to name missing readings
+    # Too cold: same duration, gap and clear rules, mirrored. null min_temp_c switches it off.
+    min_temp_c: 2.0              # a reading below this is "cold" (2.0 itself is fine)
+    clear_low_temp_c: 2.5        # must be at or above this for clear_duration_min to resolve
+    critical_low_temp_c: 0.0     # below freezing: CRITICAL, fast path after critical_consecutive readings
+
+  grocery_chilled:
+    description: "Chilled grocery (example profile, 0 to 5 °C)"
+    max_temp_c: 5.0
+    min_duration_min: 20
+    max_gap_min: 10
+    silence_min: 15
+    clear_temp_c: 4.5
+    clear_duration_min: 10
+    critical_temp_c: 8.0
+    critical_consecutive: 2
+    critical_duration_min: 90
+    expected_interval_min: 5
+    min_temp_c: 0.0
+    clear_low_temp_c: 0.5
+    critical_low_temp_c: -2.0
+
+# Truck to profile mapping. [assumption] All seed trucks carry pharma cargo.
+trucks:
+  T-01: pharma
+  T-02: pharma
+  T-03: pharma
+  T-04: pharma
+  T-05: pharma
