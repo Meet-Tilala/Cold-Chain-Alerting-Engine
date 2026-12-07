@@ -13,6 +13,7 @@ RUN pip install -r requirements.txt
 
 COPY coldchain/ coldchain/
 COPY config/ config/
+COPY data/ data/
 
 RUN useradd --create-home --uid 10001 app && mkdir -p /data && chown app /data
 USER app

@@ -15,3 +15,5 @@ services:
         value: /tmp/coldchain.db
       - key: WATCH_SILENCE
         value: "false"       # demo replays July 2026 data; true for live sensors
+      - key: DEMO_MODE
+        value: "true"        # dashboard can load the sample data; off for a real fleet

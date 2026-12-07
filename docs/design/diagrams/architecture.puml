@@ -1,0 +1,47 @@
+@startuml architecture
+' Architecture of the implemented service (v1 CLI and v2 REST API).
+title Implemented architecture: one container, CLI and REST API
+left to right direction
+skinparam shadowing false
+skinparam defaultFontName Helvetica
+skinparam defaultFontSize 12
+skinparam ArrowFontSize 10
+skinparam rectangle {
+  RoundCorner 8
+}
+
+rectangle "Sensor gateway\nHTTPS client" as gw
+file "sensor_readings.json\nedge_cases.json" as files
+actor "Ops user" as ops
+
+package "Docker container: python:3.12-slim, non-root uid 10001" {
+  rectangle "api.py\nFastAPI, X-API-Key\nscoped ingest / read keys" as api
+  rectangle "cli.py\npython -m coldchain run" as cli
+  rectangle "ingest.py\nvalidate, convert to UTC,\ndedupe, merge conflicts" as ingest
+  rectangle "service.py\nstore, then replay\naffected trucks" as service
+  rectangle "engine.py\npure function per truck:\nwarm tracker, cold tracker,\nsilence detection" as engine
+  rectangle "config.py\nprofiles.yaml\ncargo thresholds" as config
+  rectangle "summary.py\nfixed template\nmax 280 characters" as summary
+  rectangle "Silence watchdog\nasyncio task, every 60 s" as watchdog
+  rectangle "logs.py\none JSON object per line" as logs
+  database "SQLite, WAL mode\nreadings: PK (truck_id, ts)\ntruck_state: one row per truck\nalerts: one OPEN per\ntruck and type (unique index)" as db
+}
+
+gw --> api : POST /readings\ningest key, max 1,000 rows
+ops --> api : GET /alerts, /trucks\nread key
+files --> cli : read file
+api --> service : authorised request
+cli --> ingest : raw records
+service --> ingest : raw records
+ingest --> service : valid readings,\nrejections with reason
+service --> db : upsert readings\none transaction per batch
+service --> engine : all readings of\neach affected truck
+cli --> engine : readings by truck
+config --> engine : profile per truck
+engine --> summary : alerts
+summary --> service : alerts with summary
+service --> db : save state and alerts
+watchdog --> service : re-evaluate with\nwall-clock time
+service --> logs : OPENED, ESCALATED, RESOLVED,\nREJECTED, DATA_CONFLICT
+cli --> ops : report: what alerted and why
+@enduml

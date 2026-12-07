@@ -1,0 +1,31 @@
+@startuml state-machine
+' Alert lifecycle for one truck and one direction (too warm or too cold).
+' Values are the pharma profile defaults from config/profiles.yaml.
+title Alert lifecycle per truck and direction (pharma defaults)
+skinparam shadowing false
+skinparam defaultFontName Helvetica
+skinparam defaultFontSize 12
+skinparam ArrowFontSize 10
+
+state OK : within 2.0 to 8.0 °C
+state PENDING : out of range, no alert yet
+state ALERTING : one OPEN alert\n(WARNING or CRITICAL)
+state RECOVERING : inside clear band,\nalert still OPEN
+
+[*] --> OK : first valid reading
+OK --> PENDING : reading > 8.0 °C (warm)\nor < 2.0 °C (cold)
+PENDING --> PENDING : still out of range,\ngaps <= 10 min bridged
+PENDING --> OK : back in range before 15 min,\nor gap > 10 min:\nepisode suppressed, no alert
+PENDING --> ALERTING : out of range >= 15 min by timestamps,\nor 2 consecutive readings past\n10.0 °C / 0.0 °C: open ONE alert
+ALERTING --> ALERTING : still out of range: update same alert;\nCRITICAL if past 10.0 °C / 0.0 °C\nor episode > 60 min
+ALERTING --> RECOVERING : reading <= 7.5 °C (warm)\nor >= 2.5 °C (cold)
+RECOVERING --> ALERTING : reading outside clear band,\nor gap > 10 min:\nclear timer restarts, same alert
+RECOVERING --> OK : inside clear band >= 10 min:\nresolve alert
+
+note right of ALERTING
+  Silence is tracked beside this machine.
+  No reading for > 10 min opens SENSOR_SILENT.
+  It resolves when data resumes and never
+  closes a temperature alert.
+end note
+@enduml

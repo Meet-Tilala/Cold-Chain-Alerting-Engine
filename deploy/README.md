@@ -48,6 +48,11 @@ Connect the repository in Render and it reads `render.yaml` at the repo root.
 Set `INGEST_API_KEY` and `READ_API_KEY` in the dashboard. Free services sleep when
 idle (first request takes about a minute) and have no persistent disk.
 
+## Dashboard
+
+Open `https://<your-host>/dashboard` and enter the read key (and the ingest key to load or upload data).
+Set `DEMO_MODE=true` on a demo host to get the "load case-study data", "load edge cases" and "reset" buttons.
+
 ## Smoke test after any deploy
 
 ```bash
@@ -65,3 +70,4 @@ curl -fs -H "X-API-Key: <READ_KEY>" "$URL/alerts?status=OPEN"     # expect 3 ope
 | Rebuild state | Restart: state is rebuilt from stored readings on start-up |
 | Retry after an error | `POST /readings` is idempotent; resend the same batch |
 | Replay historical data | Run with `WATCH_SILENCE=false`, otherwise old trucks show `SENSOR_SILENT` |
+| Production at scale | See the AWS target design in `SOLUTION_DESIGN.md` (section 7); not deployed |

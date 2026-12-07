@@ -32,6 +32,7 @@ jobs:
         run: |
           docker run -d --name cc -p 8000:8000 -e INGEST_API_KEY=ci-ingest -e READ_API_KEY=ci-read -e WATCH_SILENCE=false coldchain:ci
           for i in $(seq 1 20); do curl -fs localhost:8000/health && break; sleep 1; done
+          curl -fs localhost:8000/dashboard | grep -q "Cold-Chain Alerting"
           python scripts/post_readings.py data/sensor_readings.json --key ci-ingest
           curl -fs -H "X-API-Key: ci-read" "localhost:8000/alerts?status=OPEN" | python -c "import json,sys; d=json.load(sys.stdin); assert d['count']==3, d; print('3 open alerts')"
           docker rm -f cc

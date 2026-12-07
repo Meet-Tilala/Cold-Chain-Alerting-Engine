@@ -4,6 +4,9 @@ Alerts Nimbus Freight's ops team **only when a reefer truck is genuinely too war
 
 - **v1.0** (git tag): core engine + CLI report + tests.
 - **v2.0** (git tag): REST API, SQLite store, scoped API keys, JSON logs, plain-English summaries, Docker, CI, deploy configs.
+- **v2.1** (git tag): web dashboard for ops (fleet view, temperature charts with alert episodes, alert feed, demo data loader).
+
+Design document: [`SOLUTION_DESIGN.md`](SOLUTION_DESIGN.md) (LaTeX source and PlantUML diagrams in [`docs/design/`](docs/design/)).
 
 ## Result on the provided dataset
 
@@ -22,28 +25,35 @@ Example alert, exactly as printed:
 
 Full report with evidence readings and event history: [`tests/golden/seed_report.txt`](tests/golden/seed_report.txt).
 
+## Dashboard
+
+![Dashboard: fleet cards, T-04 temperature chart with the ignored blip, the bridged 08:35 reading and the open WARNING episode](docs/dashboard.png)
+
+`/dashboard` is one static page served by the API (no build step, no framework). It shows each truck's state, a temperature chart with the safe band, limits, alert episodes, ignored blips, silent periods and bridged missing readings, and every alert with its reason, summary and history. It is a client of the same REST API and holds no data itself: the user enters the read key (and the ingest key to upload a file). With `DEMO_MODE=true` it can also load the case-study or edge-case data, shuffled if you like, and reset.
+
 ## How to run
 
 Python 3.10+.
 
 ```bash
 pip install -r requirements-dev.txt
-pytest                                                              # 88 tests, < 3 s
+pytest                                                              # 96 tests, < 3 s
 
 # 1. CLI: "what would I alert on, and why"
 python -m coldchain run data/sensor_readings.json                  # table with reasons and evidence
 python -m coldchain run data/sensor_readings.json --format json    # machine-readable
 python -m coldchain run data/edge_cases.json --no-evidence         # freezing, critical, silence, dirty data
 
-# 2. REST API
-export INGEST_API_KEY=dev-ingest READ_API_KEY=dev-read WATCH_SILENCE=false
-uvicorn coldchain.api:app --port 8000                              # docs at http://localhost:8000/docs
+# 2. REST API + dashboard
+export INGEST_API_KEY=dev-ingest READ_API_KEY=dev-read WATCH_SILENCE=false DEMO_MODE=true
+uvicorn coldchain.api:app --port 8000
+# open http://localhost:8000/dashboard (keys: dev-read / dev-ingest) · API docs at /docs
 python scripts/post_readings.py data/sensor_readings.json --key dev-ingest --shuffle
 curl -H "X-API-Key: dev-read" "localhost:8000/alerts?status=OPEN"
 
 # 3. Docker
 docker build -t coldchain .
-docker run -p 8000:8000 -e INGEST_API_KEY=dev-ingest -e READ_API_KEY=dev-read -e WATCH_SILENCE=false coldchain
+docker run -p 8000:8000 -e INGEST_API_KEY=dev-ingest -e READ_API_KEY=dev-read -e WATCH_SILENCE=false -e DEMO_MODE=true coldchain
 ```
 
 CLI options: `--profile` (cargo thresholds YAML), `--as-of data|now|<ISO>` (clock for silence checks; default = latest reading in the file), `-v` (log rejected rows and conflicts).
@@ -76,9 +86,9 @@ CLI options: `--profile` (cargo thresholds YAML), `--as-of data|now|<ISO>` (cloc
 | We chose | Instead of | Because | We give up |
 |---|---|---|---|
 | Rules + per-truck state machine | ML anomaly detection | Explainable and auditable for pharma; 54 unlabelled readings cannot train a model | Learning per-route patterns |
-| Wait 15 min before alerting | Alert on the first hot reading | Removes blip noise, the root cause of alert fatigue | Up to 15 min latency (the critical fast path covers extremes) |
-| Bridge gaps ≤ 10 min | Strictly consecutive readings | One dropped reading must not hide an excursion (T-04) | May merge two short excursions around one missing reading |
+| 15-min window, gaps ≤ 10 min bridged, clear at 7.5 °C for 10 min | Alert on every reading above the limit | Removes blips (the cause of alert fatigue); one dropped reading cannot hide an excursion (T-04); no open/close flapping | Up to 15 min latency (the critical fast path covers extremes); alerts stay open up to 10 min after recovery |
 | Replay a truck from stored readings on every change | Patch state incrementally | Late or shuffled data gives the same answer by construction; crash recovery is free | Replay cost grows with history (bounded lookback is future work) |
+| Template summaries | LLM-written text | Same wording every time, works offline, no data leaves the service, cannot affect alert decisions | Less natural wording; an LLM rewrite can be added later with the template as fallback |
 
 ## Requirement to file map
 
@@ -94,6 +104,8 @@ CLI options: `--profile` (cargo thresholds YAML), `--as-of data|now|<ISO>` (cloc
 | R10 readable summary (bonus) | `coldchain/summary.py` (template) | `tests/test_summary.py` |
 | R11 hosting | `Dockerfile`, `deploy/README.md`, `render.yaml` | container smoke test in CI |
 | R12 security, testing, ops | `coldchain/api.py`, `coldchain/logs.py`, `.github/workflows/ci.yml` | `tests/test_api.py` (401/403/422/idempotency/restart) |
+| Operator view and demo | `coldchain/static/dashboard.html`, `coldchain/api.py` | `tests/test_dashboard.py` |
+| Assumptions, trade-offs, design | `SOLUTION_DESIGN.md`, `docs/design/main.tex` | Review |
 
 ## API
 
@@ -102,6 +114,9 @@ CLI options: `--profile` (cargo thresholds YAML), `--as-of data|now|<ISO>` (cloc
 | `POST /readings` | ingest | Batch of up to 1,000 readings; returns accepted, duplicate, conflict and rejected counts with reasons. Idempotent |
 | `GET /alerts?status=&truck_id=&type=&evidence=` | read | Alerts with reason, summary and event history |
 | `GET /trucks`, `GET /trucks/{id}` | read | Current state, latest reading, open alerts |
+| `GET /trucks/{id}/readings` | read | Readings, profile limits and ignored blips (for charts) |
+| `GET /dashboard`, `GET /meta` | none | The dashboard page and service mode; no sensor data |
+| `POST /demo/load`, `POST /demo/reset` | ingest | Only when `DEMO_MODE=true`: load bundled data, or delete all data |
 | `GET /health`, `GET /ready` | none | Liveness with counters; readiness checks the database |
 
 Keys go in the `X-API-Key` header and are compared in constant time. The ingest key cannot read and the read key cannot ingest.
@@ -109,11 +124,13 @@ Keys go in the `X-API-Key` header and are compared in constant time. The ingest 
 ## Layout
 
 ```
+SOLUTION_DESIGN.md        design document (generated from docs/design/main.tex)
 coldchain/   engine.py (state machine)  ingest.py  config.py  models.py  cli.py
-             store.py (SQLite)  service.py  api.py  summary.py  logs.py
+             store.py (SQLite)  service.py  api.py  summary.py  logs.py  static/dashboard.html
 config/profiles.yaml      data/sensor_readings.json  data/edge_cases.json
-docs/SOLUTION_DESIGN.pdf  tests/ (88)               starter/alert_utils.py (original, kept to prove its defects)
-Dockerfile  render.yaml  deploy/README.md  .github/workflows/ci.yml  .env.example
+docs/design/              main.tex (LaTeX source), diagrams/*.puml (PlantUML)
+tests/ (96)               starter/alert_utils.py (original, kept to prove its defects)
+Dockerfile  render.yaml  deploy/README.md  .github/workflows/ci.yml  .env.example  scripts/
 ```
 
 ## Known limitations and next steps
@@ -123,4 +140,4 @@ Dockerfile  render.yaml  deploy/README.md  .github/workflows/ci.yml  .env.exampl
 - **Summaries are template-based.** `LLM_API_KEY` in `.env.example` is a placeholder for a future LLM rewrite; alert decisions never depend on it.
 - **No notifications yet.** Alerts are pulled via the API; a Slack or Teams notifier and acknowledge/assign workflow are future work.
 - **Humidity** is validated and stored but not alerted on (no limit was given).
-- **Not yet hosted.** Configs for Azure Container Apps, Cloud Run and Render are in `deploy/`. Free hosts lose SQLite data on redeploy.
+- **Not yet hosted.** Configs for Azure Container Apps, Cloud Run and Render are in `deploy/`. Free hosts lose SQLite data on redeploy. A production AWS architecture (IoT Core, Kinesis by truck, Lambda, DynamoDB, S3, SNS) is a target design in `SOLUTION_DESIGN.md`, not deployed.

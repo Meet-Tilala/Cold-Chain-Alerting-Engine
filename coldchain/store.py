@@ -39,7 +39,8 @@ CREATE TABLE IF NOT EXISTS truck_state (
     peak_c            REAL,
     open_alert_id     TEXT,
     verdict           TEXT,
-    updated_at        TEXT NOT NULL
+    updated_at        TEXT NOT NULL,
+    suppressed_json   TEXT NOT NULL DEFAULT '[]'   -- blips ignored on purpose, for the dashboard
 );
 CREATE TABLE IF NOT EXISTS alerts (
     id                TEXT PRIMARY KEY,
@@ -85,6 +86,9 @@ class Store:
             self._conn.execute("PRAGMA journal_mode=WAL")
             self._conn.execute("PRAGMA busy_timeout=5000")
             self._conn.executescript(SCHEMA)
+            cols = {r[1] for r in self._conn.execute("PRAGMA table_info(truck_state)")}
+            if "suppressed_json" not in cols:   # database created by v2.0
+                self._conn.execute("ALTER TABLE truck_state ADD COLUMN suppressed_json TEXT NOT NULL DEFAULT '[]'")
 
     def close(self) -> None:
         self._conn.close()
@@ -184,15 +188,17 @@ class Store:
                  _iso(a.fired_at), _iso(a.last_violation_at), _iso(a.resolved_at), a.peak_c, a.duration_min,
                  a.reading_count, a.reason, a.summary, json.dumps(a.to_dict()), _now()))
         conn.execute(
-            """INSERT INTO truck_state VALUES (?,?,?,?,?,?,?,?,?,?,?)
+            """INSERT INTO truck_state VALUES (?,?,?,?,?,?,?,?,?,?,?,?)
                ON CONFLICT(truck_id) DO UPDATE SET profile=excluded.profile, state=excluded.state,
                  episode_start=excluded.episode_start, last_violation_ts=excluded.last_violation_ts,
                  recovery_start=excluded.recovery_start, last_seen_ts=excluded.last_seen_ts,
                  peak_c=excluded.peak_c, open_alert_id=excluded.open_alert_id, verdict=excluded.verdict,
-                 updated_at=excluded.updated_at""",
+                 updated_at=excluded.updated_at, suppressed_json=excluded.suppressed_json""",
             (result.truck_id, result.profile_name, result.state.value, _iso(result.episode_start),
              _iso(result.last_violation_ts), _iso(result.recovery_start), _iso(result.last_seen), result.peak_c,
-             result.open_alert_id, result.verdict, _now()))
+             result.open_alert_id, result.verdict, _now(),
+             json.dumps([{"started_at": _iso(x.started_at), "ended_at": _iso(x.ended_at), "peak_c": x.peak_c,
+                          "duration_min": x.duration_min, "reason": x.reason} for x in result.suppressed])))
         return _transitions(old, result.alerts)
 
     def list_alerts(self, status: str | None = None, truck_id: str | None = None,
@@ -215,14 +221,28 @@ class Store:
         if row is None:
             return None
         out = dict(row)
+        out["suppressed"] = json.loads(out.pop("suppressed_json") or "[]")
         out["latest_reading"] = dict(latest) if latest else None
         return out
 
     def trucks(self) -> list[dict]:
+        """Every truck with its state and latest reading (one query, for the fleet view)."""
         with self._lock:
-            return [dict(r) for r in self._conn.execute(
-                "SELECT truck_id, profile, state, last_seen_ts, open_alert_id, verdict FROM truck_state "
-                "ORDER BY truck_id")]
+            rows = self._conn.execute(
+                """SELECT s.truck_id, s.profile, s.state, s.last_seen_ts, s.open_alert_id, s.verdict,
+                          r.temperature_c AS latest_temperature_c, r.humidity_pct AS latest_humidity_pct,
+                          (SELECT COUNT(*) FROM readings x WHERE x.truck_id = s.truck_id) AS reading_count
+                   FROM truck_state s
+                   LEFT JOIN readings r ON r.truck_id = s.truck_id AND r.ts = s.last_seen_ts
+                   ORDER BY s.truck_id""").fetchall()
+        return [dict(r) for r in rows]
+
+    def reset(self) -> None:
+        """Delete everything (demo mode only)."""
+        with self.transaction() as conn:
+            conn.execute("DELETE FROM alerts")
+            conn.execute("DELETE FROM truck_state")
+            conn.execute("DELETE FROM readings")
 
 
 def _transitions(old: dict[str, dict], alerts: list[Alert]) -> list[dict]:

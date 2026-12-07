@@ -1,0 +1,843 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cold-Chain Alerting · Fleet dashboard</title>
+<link rel="icon" href="data:,">
+<style>
+:root {
+  color-scheme: light;
+  --bg: #f6f7f9;
+  --surface: #ffffff;
+  --surface-2: #f1f3f5;
+  --text: #191919;
+  --text-2: #5f6368;
+  --text-3: #8a8f96;
+  --border: rgba(11,11,11,0.10);
+  --grid: #e7e7e7;
+  --axis: #c2c2c2;
+  --series: #257de0;
+  --good: #0aac23;
+  --good-text: #006c10;
+  --warning: #fbb315;
+  --warning-text: #8a5a00;
+  --serious: #f18a59;
+  --critical: #dc3c3d;
+  --cold: #7a5af8;
+  --silent: #7b8088;
+  --safe-band: rgba(10,172,35,0.08);
+  --shadow: 0 1px 2px rgba(0,0,0,0.04), 0 2px 8px rgba(0,0,0,0.04);
+  --radius: 10px;
+  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --bg: #111213;
+    --surface: #191919;
+    --surface-2: #222324;
+    --text: #efefef;
+    --text-2: #a9adb3;
+    --text-3: #80858c;
+    --border: rgba(255,255,255,0.10);
+    --grid: #303030;
+    --axis: #474747;
+    --series: #338ced;
+    --good-text: #53c556;
+    --warning-text: #fbb315;
+    --cold: #a08cfb;
+    --silent: #8d929a;
+    --safe-band: rgba(10,172,35,0.10);
+    --shadow: none;
+  }
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body {
+  font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  background: var(--bg); color: var(--text);
+}
+button, input, select { font: inherit; color: inherit; }
+.wrap { max-width: 1440px; margin: 0 auto; padding: 0 20px 40px; }
+
+/* ---------- header */
+header {
+  position: sticky; top: 0; z-index: 10;
+  background: color-mix(in srgb, var(--bg) 88%, transparent);
+  backdrop-filter: blur(8px);
+  border-bottom: 1px solid var(--border);
+}
+.bar { display: flex; align-items: center; gap: 14px; padding: 12px 20px; max-width: 1440px; margin: 0 auto; flex-wrap: wrap; }
+.brand { display: flex; align-items: center; gap: 10px; margin-right: auto; }
+.logo { width: 30px; height: 30px; border-radius: 8px; background: linear-gradient(135deg, #257de0, #00b894); display: grid; place-items: center; color: #fff; font-weight: 700; }
+.brand h1 { font-size: 16px; margin: 0; }
+.brand small { display: block; color: var(--text-2); font-size: 12px; }
+.pill { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface); font-size: 12px; color: var(--text-2); white-space: nowrap; }
+.dot { width: 8px; height: 8px; border-radius: 50%; background: var(--text-3); }
+.dot.on { background: var(--good); }
+.dot.err { background: var(--critical); }
+.btn { border: 1px solid var(--border); background: var(--surface); border-radius: 8px; padding: 6px 12px; cursor: pointer; white-space: nowrap; }
+.btn:hover { background: var(--surface-2); }
+.btn.primary { background: var(--series); border-color: var(--series); color: #fff; }
+.btn.primary:hover { filter: brightness(1.05); }
+.btn.danger { color: var(--critical); }
+.btn:disabled { opacity: .5; cursor: not-allowed; }
+.btn:focus-visible, .card:focus-visible, select:focus-visible, input:focus-visible { outline: 2px solid var(--series); outline-offset: 2px; }
+
+/* ---------- panels */
+.panel { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); }
+.panel-h { display: flex; align-items: center; gap: 10px; padding: 14px 16px 0; flex-wrap: wrap; }
+.panel-h h2 { font-size: 15px; margin: 0; margin-right: auto; }
+.panel-b { padding: 12px 16px 16px; }
+.muted { color: var(--text-2); }
+.small { font-size: 12px; }
+.mono { font-family: var(--mono); }
+section { margin-top: 16px; }
+
+/* ---------- connect + data toolbar */
+.connect { display: grid; gap: 12px; grid-template-columns: 1fr 1fr auto; align-items: end; }
+.field label { display: block; font-size: 12px; color: var(--text-2); margin-bottom: 4px; }
+.field input { width: 100%; padding: 7px 10px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface-2); }
+.toolbar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.toolbar .sep { width: 1px; height: 24px; background: var(--border); margin: 0 4px; }
+.check { display: inline-flex; gap: 6px; align-items: center; color: var(--text-2); }
+.toast { margin-left: auto; font-size: 13px; color: var(--text-2); }
+.toast.ok { color: var(--good-text); }
+.toast.err { color: var(--critical); }
+
+/* ---------- KPI tiles */
+.kpis { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px; }
+.kpi { padding: 14px 16px; }
+.kpi .label { font-size: 12px; color: var(--text-2); display: flex; gap: 6px; align-items: center; }
+.kpi .value { font-size: 28px; font-weight: 650; letter-spacing: -0.02em; margin-top: 2px; font-variant-numeric: tabular-nums; }
+.kpi .sub { font-size: 12px; color: var(--text-3); }
+
+/* ---------- layout */
+.main { display: grid; grid-template-columns: minmax(320px, 420px) 1fr; gap: 16px; align-items: start; }
+
+/* ---------- fleet */
+.fleet { display: grid; gap: 10px; }
+.card { position: relative; padding: 12px 14px 12px 18px; border-radius: 10px; border: 1px solid var(--border); background: var(--surface); cursor: pointer; display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; text-align: left; width: 100%; }
+.card::before { content: ""; position: absolute; left: 0; top: 8px; bottom: 8px; width: 4px; border-radius: 0 4px 4px 0; background: var(--state-color, var(--good)); }
+.card:hover { background: var(--surface-2); }
+.card.selected { border-color: var(--series); box-shadow: 0 0 0 1px var(--series) inset; }
+.card .id { font-weight: 650; font-size: 15px; }
+.card .temp { font-size: 22px; font-weight: 650; text-align: right; font-variant-numeric: tabular-nums; }
+.card .meta { font-size: 12px; color: var(--text-2); }
+.card .verdict { grid-column: 1 / -1; font-size: 12px; color: var(--text-2); margin-top: 4px; }
+.card svg.spark { grid-column: 1 / -1; width: 100%; height: 34px; margin-top: 6px; }
+.chips { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; grid-column: 1 / -1; }
+
+.badge { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface-2); white-space: nowrap; }
+.badge .ic { font-size: 11px; line-height: 1; }
+.badge.s-OK { color: var(--good-text); }
+.badge.s-PENDING { color: var(--warning-text); }
+.badge.s-ALERTING { color: var(--critical); }
+.badge.s-RECOVERING { color: #b8642f; }
+.badge.s-SENSOR_SILENT { color: var(--silent); }
+.badge.sev-CRITICAL { background: var(--critical); color: #fff; border-color: transparent; }
+.badge.sev-WARNING { background: var(--warning); color: #0b0b0b; border-color: transparent; }
+.badge.st-OPEN { color: var(--critical); }
+.badge.st-RESOLVED { color: var(--good-text); }
+.badge.t-TEMP_EXCURSION { color: var(--critical); }
+.badge.t-TEMP_LOW { color: var(--cold); }
+.badge.t-SENSOR_SILENT { color: var(--silent); }
+
+/* ---------- chart */
+.detail-head { display: flex; gap: 12px; align-items: baseline; flex-wrap: wrap; }
+.detail-head .big { font-size: 22px; font-weight: 650; }
+.chart-wrap { position: relative; margin-top: 8px; }
+svg.chart { width: 100%; height: 340px; display: block; overflow: visible; }
+svg text { fill: var(--text-2); font-size: 11px; }
+.tip { position: absolute; pointer-events: none; background: var(--surface); border: 1px solid var(--border); box-shadow: 0 4px 16px rgba(0,0,0,.12); border-radius: 8px; padding: 8px 10px; font-size: 12px; min-width: 150px; opacity: 0; transition: opacity .08s; z-index: 5; }
+.tip b { font-size: 14px; }
+.legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12px; color: var(--text-2); margin-top: 8px; }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.sw { width: 14px; height: 10px; border-radius: 2px; display: inline-block; border: 1px solid var(--border); }
+.empty { padding: 40px 16px; text-align: center; color: var(--text-2); }
+table.data { width: 100%; border-collapse: collapse; font-size: 12px; margin-top: 10px; }
+table.data th, table.data td { padding: 5px 8px; border-bottom: 1px solid var(--grid); text-align: left; }
+table.data td.num { text-align: right; font-variant-numeric: tabular-nums; }
+
+/* ---------- alerts */
+.alerts { display: grid; gap: 10px; }
+.alert { position: relative; border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px 12px 18px; background: var(--surface); }
+.alert::before { content: ""; position: absolute; left: 0; top: 8px; bottom: 8px; width: 4px; border-radius: 0 4px 4px 0; background: var(--sev-color, var(--warning)); }
+.alert.resolved { opacity: .8; }
+.alert .top { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.alert .truck { font-weight: 650; cursor: pointer; text-decoration: underline; text-decoration-color: var(--border); text-underline-offset: 3px; background: none; border: 0; padding: 0; }
+.alert .facts { margin-left: auto; font-size: 12px; color: var(--text-2); font-variant-numeric: tabular-nums; }
+.alert .summary { margin: 8px 0 4px; font-size: 14px; }
+.alert .reason { font-size: 12px; color: var(--text-2); }
+.alert details { margin-top: 6px; font-size: 12px; }
+.alert summary { cursor: pointer; color: var(--text-2); }
+.timeline { list-style: none; padding: 0; margin: 6px 0 0; display: grid; gap: 3px; }
+.timeline li { display: grid; grid-template-columns: 52px 150px 1fr; gap: 8px; color: var(--text-2); }
+.timeline .ev { font-weight: 600; color: var(--text); }
+.evidence { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+.evidence span { font-family: var(--mono); font-size: 11px; padding: 1px 6px; border-radius: 4px; background: var(--surface-2); }
+.seg { display: inline-flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+.seg button { border: 0; background: var(--surface); padding: 5px 12px; cursor: pointer; }
+.seg button[aria-pressed="true"] { background: var(--series); color: #fff; }
+select { padding: 5px 8px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface); }
+
+dialog { border: 1px solid var(--border); border-radius: 12px; background: var(--surface); color: var(--text); padding: 0; width: min(520px, 92vw); }
+dialog::backdrop { background: rgba(0,0,0,.35); }
+.hidden { display: none !important; }
+@media (max-width: 1100px) { .kpis { grid-template-columns: repeat(3, 1fr); } .main { grid-template-columns: 1fr; } }
+@media (max-width: 640px) { .kpis { grid-template-columns: repeat(2, 1fr); } .connect { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<header>
+  <div class="bar">
+    <div class="brand">
+      <div class="logo" aria-hidden="true">❄</div>
+      <div><h1>Cold-Chain Alerting</h1><small>Nimbus Freight · reefer fleet monitor</small></div>
+    </div>
+    <span class="pill" id="modePill" title="Service mode"><span class="dot" id="connDot"></span><span id="modeText">Not connected</span></span>
+    <span class="pill" id="silencePill" title="Sensor-silence checks against the wall clock">Silence watch: –</span>
+    <span class="pill" id="updated">–</span>
+    <label class="check small"><input type="checkbox" id="auto" checked> Auto-refresh</label>
+    <button class="btn" id="refreshBtn" type="button">Refresh</button>
+    <button class="btn" id="keysBtn" type="button">API keys</button>
+  </div>
+</header>
+
+<div class="wrap">
+  <!-- connect -->
+  <section id="connectPanel" class="panel hidden">
+    <div class="panel-h"><h2>Connect to the service</h2></div>
+    <div class="panel-b">
+      <p class="muted small" style="margin-top:0">The dashboard calls the same REST API as any other client. Keys stay in this browser tab only (session storage).</p>
+      <form class="connect" id="connectForm">
+        <div class="field"><label for="readKey">Read key (required: view fleet and alerts)</label><input id="readKey" type="password" autocomplete="off" required></div>
+        <div class="field"><label for="ingestKey">Ingest key (optional: load or upload data)</label><input id="ingestKey" type="password" autocomplete="off"></div>
+        <button class="btn primary" type="submit">Connect</button>
+      </form>
+    </div>
+  </section>
+
+  <!-- data toolbar -->
+  <section id="dataPanel" class="panel hidden">
+    <div class="panel-b toolbar">
+      <strong style="margin-right:4px">Data</strong>
+      <span id="demoButtons" class="toolbar hidden">
+        <button class="btn" type="button" data-load="seed" title="Load the 54 readings from the case study">Load case-study data</button>
+        <button class="btn" type="button" data-load="edge_cases" title="Freezing, critical fast path, sensor silence, dirty rows">Load edge cases</button>
+        <label class="check small" title="Send readings in random order to show the answer does not change"><input type="checkbox" id="shuffle"> Shuffle order</label>
+        <span class="sep"></span>
+      </span>
+      <label class="btn" for="upload" title="Upload a JSON file: {&quot;readings&quot;: [...]} or a list">Upload JSON…</label>
+      <input id="upload" type="file" accept=".json,application/json" class="hidden">
+      <button class="btn danger hidden" type="button" id="resetBtn" title="Delete all readings and alerts (demo mode)">Reset data</button>
+      <span class="toast" id="toast" role="status" aria-live="polite"></span>
+    </div>
+  </section>
+
+  <!-- KPIs -->
+  <section class="kpis" id="kpis" aria-label="Fleet summary">
+    <div class="panel kpi"><div class="label">Trucks monitored</div><div class="value" id="kTrucks">–</div><div class="sub" id="kReadings">–</div></div>
+    <div class="panel kpi"><div class="label">Open alerts</div><div class="value" id="kOpen">–</div><div class="sub" id="kOpenSub">–</div></div>
+    <div class="panel kpi"><div class="label"><span style="color:var(--critical)">▲</span> Too warm (open)</div><div class="value" id="kWarm">–</div><div class="sub">above the cargo limit</div></div>
+    <div class="panel kpi"><div class="label"><span style="color:var(--cold)">❄</span> Too cold (open)</div><div class="value" id="kCold">–</div><div class="sub">freezing risk</div></div>
+    <div class="panel kpi"><div class="label"><span style="color:var(--silent)">⦸</span> Sensor silent</div><div class="value" id="kSilent">–</div><div class="sub">no data for over 10 min</div></div>
+    <div class="panel kpi"><div class="label">Blips ignored</div><div class="value" id="kBlips">–</div><div class="sub">short excursions, no alert</div></div>
+  </section>
+
+  <section class="main">
+    <!-- fleet -->
+    <div class="panel">
+      <div class="panel-h"><h2>Fleet</h2><span class="small muted" id="fleetNote"></span></div>
+      <div class="panel-b"><div class="fleet" id="fleet"><div class="empty">No trucks yet.</div></div></div>
+    </div>
+
+    <!-- detail -->
+    <div class="panel" id="detail">
+      <div class="panel-h">
+        <h2 id="detailTitle">Temperature over time</h2>
+        <button class="btn small" type="button" id="tableBtn" aria-pressed="false">Show data table</button>
+      </div>
+      <div class="panel-b">
+        <div class="detail-head" id="detailHead"></div>
+        <div class="chart-wrap" id="chartWrap"><div class="empty">Select a truck to see its readings.</div></div>
+        <div class="legend" id="legend">
+          <span><i class="sw" style="background:var(--series);height:3px;border:0"></i>Temperature</span>
+          <span><i class="sw" style="background:var(--safe-band)"></i>Safe range</span>
+          <span><i class="sw" style="background:color-mix(in srgb, var(--warning) 25%, transparent)"></i>Alert episode (WARNING)</span>
+          <span><i class="sw" style="background:color-mix(in srgb, var(--critical) 20%, transparent)"></i>Alert episode (CRITICAL)</span>
+          <span><i class="sw" style="background:color-mix(in srgb, var(--text-3) 18%, transparent)"></i>Blip ignored</span>
+          <span><i class="sw" style="background:repeating-linear-gradient(45deg, var(--silent) 0 2px, transparent 2px 5px)"></i>No data (silent)</span>
+          <span><svg width="14" height="10" aria-hidden="true"><circle cx="7" cy="5" r="3.5" fill="var(--surface)" stroke="var(--text-2)" stroke-width="1.5"/></svg>Missing reading, bridged</span>
+        </div>
+        <div id="tableWrap" class="hidden"></div>
+        <h3 class="small muted" style="margin:16px 0 8px">Alerts for this truck</h3>
+        <div class="alerts" id="truckAlerts"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- alert feed -->
+  <section class="panel">
+    <div class="panel-h">
+      <h2>Alerts</h2>
+      <div class="seg" role="group" aria-label="Status filter">
+        <button type="button" data-status="OPEN" aria-pressed="true">Open</button>
+        <button type="button" data-status="RESOLVED" aria-pressed="false">Resolved</button>
+        <button type="button" data-status="" aria-pressed="false">All</button>
+      </div>
+      <select id="typeFilter" aria-label="Alert type">
+        <option value="">All types</option>
+        <option value="TEMP_EXCURSION">Too warm</option>
+        <option value="TEMP_LOW">Too cold</option>
+        <option value="SENSOR_SILENT">Sensor silent</option>
+      </select>
+      <select id="truckFilter" aria-label="Truck"><option value="">All trucks</option></select>
+    </div>
+    <div class="panel-b"><div class="alerts" id="alerts"><div class="empty">No alerts.</div></div></div>
+  </section>
+
+  <p class="small muted" style="margin-top:16px">All times are UTC. An alert fires only after a sustained excursion (default 15 min by timestamps), stays one alert per episode, and resolves only after 10 min back inside the clear band. Summaries are template-generated; no data leaves the service.</p>
+</div>
+
+<dialog id="keysDialog">
+  <form method="dialog" style="padding:18px">
+    <h2 style="margin:0 0 10px;font-size:16px">API keys</h2>
+    <div class="field"><label for="dlgRead">Read key</label><input id="dlgRead" type="password" autocomplete="off"></div>
+    <div class="field" style="margin-top:10px"><label for="dlgIngest">Ingest key (optional)</label><input id="dlgIngest" type="password" autocomplete="off"></div>
+    <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:16px">
+      <button class="btn" value="forget" type="submit">Forget keys</button>
+      <button class="btn" value="cancel" type="submit">Cancel</button>
+      <button class="btn primary" value="save" type="submit">Save</button>
+    </div>
+  </form>
+</dialog>
+
+<script>
+"use strict";
+// ------------------------------------------------------------------ state
+const S = {
+  read: sessionStorage.getItem("cc.read") || "",
+  ingest: sessionStorage.getItem("cc.ingest") || "",
+  meta: null,
+  trucks: [],
+  alerts: [],
+  readings: {},          // truck_id -> /trucks/{id}/readings payload
+  selected: sessionStorage.getItem("cc.selected") || "",
+  status: "OPEN",
+  showTable: false,
+  timer: null,
+};
+const $ = (id) => document.getElementById(id);
+const SVGNS = "http://www.w3.org/2000/svg";
+
+const STATE = {
+  OK:            { label: "In range",   icon: "✓", color: "var(--good)" },
+  PENDING:       { label: "Watching",   icon: "◔", color: "var(--warning)" },
+  ALERTING:      { label: "Alerting",   icon: "▲", color: "var(--critical)" },
+  RECOVERING:    { label: "Recovering", icon: "↘", color: "var(--serious)" },
+  SENSOR_SILENT: { label: "Silent",     icon: "⦸", color: "var(--silent)" },
+};
+const TYPE = {
+  TEMP_EXCURSION: { label: "Too warm",      icon: "▲" },
+  TEMP_LOW:       { label: "Too cold",      icon: "❄" },
+  SENSOR_SILENT:  { label: "Sensor silent", icon: "⦸" },
+};
+const SEV_COLOR = { CRITICAL: "var(--critical)", WARNING: "var(--warning)" };
+
+// ------------------------------------------------------------------ helpers
+function el(tag, attrs, ...kids) {
+  const n = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (v === null || v === undefined || v === false) continue;
+    if (k === "class") n.className = v;
+    else if (k === "style") n.style.cssText = v;
+    else if (k.startsWith("on")) n.addEventListener(k.slice(2), v);
+    else n.setAttribute(k, v === true ? "" : v);
+  }
+  for (const c of kids.flat()) if (c !== null && c !== undefined && c !== false) n.append(c instanceof Node ? c : String(c));
+  return n;
+}
+function svg(tag, attrs, ...kids) {
+  const n = document.createElementNS(SVGNS, tag);
+  for (const [k, v] of Object.entries(attrs || {})) if (v !== null && v !== undefined) n.setAttribute(k, v);
+  for (const c of kids.flat()) if (c !== null && c !== undefined) n.append(c instanceof Node ? c : document.createTextNode(String(c)));
+  return n;
+}
+const t = (iso) => iso ? new Date(iso) : null;
+const pad = (n) => String(n).padStart(2, "0");
+function hhmm(d) { return d ? `${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}` : "–"; }
+function dayhhmm(d) { return d ? `${d.getUTCDate()} ${d.toLocaleString("en", { month: "short", timeZone: "UTC" })} ${hhmm(d)}` : "–"; }
+const fmtC = (v) => (v === null || v === undefined) ? "–" : `${Number(v).toFixed(1)} °C`;
+const fmtMin = (m) => m === null || m === undefined ? "–" : (m >= 120 ? `${(m / 60).toFixed(1)} h` : `${Math.round(m * 10) / 10} min`);
+function badge(cls, icon, text, title) { return el("span", { class: `badge ${cls}`, title }, icon ? el("span", { class: "ic", "aria-hidden": "true" }, icon) : null, text); }
+function stateBadge(s) { const m = STATE[s] || STATE.OK; return badge(`s-${s}`, m.icon, m.label, `State ${s}`); }
+function sevBadge(s) { return badge(`sev-${s}`, s === "CRITICAL" ? "▲" : "!", s); }
+function typeBadge(ty) { const m = TYPE[ty]; return badge(`t-${ty}`, m.icon, m.label); }
+
+let toastTimer;
+function toast(msg, kind) {
+  const n = $("toast"); n.textContent = msg; n.className = `toast ${kind || ""}`;
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => { n.textContent = ""; }, 8000);
+}
+
+// ------------------------------------------------------------------ API
+class ApiError extends Error { constructor(status, msg) { super(msg); this.status = status; } }
+async function api(path, { method = "GET", key = S.read, body } = {}) {
+  const headers = { "Accept": "application/json" };
+  if (key) headers["X-API-Key"] = key;
+  if (body !== undefined) headers["Content-Type"] = "application/json";
+  const r = await fetch(path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+  let data = null;
+  try { data = await r.json(); } catch { /* empty body */ }
+  if (!r.ok && !(r.status === 422 && data && data.rejected)) {
+    const d = data && data.detail;
+    throw new ApiError(r.status, typeof d === "string" ? d : `HTTP ${r.status}`);
+  }
+  return data;
+}
+
+// ------------------------------------------------------------------ load + render
+async function refresh() {
+  if (!S.read) { showConnect(true); return; }
+  try {
+    const [trucks, alerts] = await Promise.all([api("/trucks"), api("/alerts?limit=1000&evidence=true")]);
+    S.trucks = trucks.trucks;
+    S.alerts = alerts.alerts;
+    const payloads = await Promise.all(S.trucks.slice(0, 60).map((tr) =>
+      api(`/trucks/${encodeURIComponent(tr.truck_id)}/readings?limit=500`).catch(() => null)));
+    S.readings = {};
+    payloads.forEach((p) => { if (p) S.readings[p.truck_id] = p; });
+    if (!S.selected || !S.trucks.some((x) => x.truck_id === S.selected)) S.selected = pickDefaultTruck();
+    setConn(true);
+    showConnect(false);
+    renderAll();
+    $("updated").textContent = `Updated ${new Date().toLocaleTimeString()}`;
+  } catch (e) {
+    setConn(false, e.message);
+    if (e.status === 401 || e.status === 403) {
+      showConnect(true);
+      toast(e.status === 401 ? "The read key was not accepted." : "That key cannot read. Use the read key.", "err");
+    }
+  }
+}
+function pickDefaultTruck() {
+  const rank = { ALERTING: 0, RECOVERING: 1, SENSOR_SILENT: 2, PENDING: 3, OK: 4 };
+  const sorted = [...S.trucks].sort((a, b) => (rank[a.state] ?? 9) - (rank[b.state] ?? 9) || a.truck_id.localeCompare(b.truck_id));
+  return sorted.length ? sorted[0].truck_id : "";
+}
+function setConn(ok, msg) {
+  $("connDot").className = `dot ${ok ? "on" : "err"}`;
+  const demo = S.meta && S.meta.demo_mode;
+  $("modeText").textContent = ok ? (demo ? "Connected · demo mode" : "Connected") : `Error: ${msg}`;
+}
+function showConnect(show) {
+  $("connectPanel").classList.toggle("hidden", !show);
+  $("dataPanel").classList.toggle("hidden", show || !S.ingest);
+}
+function renderAll() {
+  renderKpis();
+  renderFleet();
+  renderDetail();
+  renderAlertFeed();
+}
+
+function renderKpis() {
+  const open = S.alerts.filter((a) => a.status === "OPEN");
+  const by = (ty) => open.filter((a) => a.type === ty).length;
+  const crit = open.filter((a) => a.severity === "CRITICAL").length;
+  const readings = Object.values(S.readings).reduce((s, p) => s + p.readings.length, 0);
+  const blips = Object.values(S.readings).reduce((s, p) => s + (p.suppressed || []).length, 0);
+  $("kTrucks").textContent = S.trucks.length;
+  $("kReadings").textContent = `${readings} readings stored`;
+  $("kOpen").textContent = open.length;
+  $("kOpen").style.color = crit ? "var(--critical)" : "";
+  $("kOpenSub").textContent = `${crit} critical · ${open.length - crit} warning`;
+  $("kWarm").textContent = by("TEMP_EXCURSION");
+  $("kCold").textContent = by("TEMP_LOW");
+  $("kSilent").textContent = by("SENSOR_SILENT");
+  $("kBlips").textContent = blips;
+}
+
+function sparkline(p) {
+  const w = 300, h = 34, rs = (p && p.readings) || [];
+  const s = svg("svg", { class: "spark", viewBox: `0 0 ${w} ${h}`, preserveAspectRatio: "none", "aria-hidden": "true" });
+  if (rs.length < 2) return s;
+  const prof = p.profile;
+  const xs = rs.map((r) => +t(r.ts)), ys = rs.map((r) => r.temperature_c);
+  const lo = Math.min(...ys, prof.min_temp_c ?? Infinity) - 0.5, hi = Math.max(...ys, prof.max_temp_c) + 0.5;
+  const X = (v) => ((v - xs[0]) / Math.max(1, xs[xs.length - 1] - xs[0])) * w;
+  const Y = (v) => h - 2 - ((v - lo) / (hi - lo)) * (h - 4);
+  const bandTop = Y(prof.max_temp_c), bandBot = prof.min_temp_c === null ? h : Y(prof.min_temp_c);
+  s.append(svg("rect", { x: 0, y: bandTop, width: w, height: Math.max(0, bandBot - bandTop), fill: "var(--safe-band)" }));
+  s.append(svg("polyline", { points: rs.map((r) => `${X(+t(r.ts)).toFixed(1)},${Y(r.temperature_c).toFixed(1)}`).join(" "),
+    fill: "none", stroke: "var(--series)", "stroke-width": 1.5, "vector-effect": "non-scaling-stroke", "stroke-linejoin": "round" }));
+  rs.forEach((r) => {
+    const out = r.temperature_c > prof.max_temp_c || (prof.min_temp_c !== null && r.temperature_c < prof.min_temp_c);
+    if (out) s.append(svg("circle", { cx: X(+t(r.ts)), cy: Y(r.temperature_c), r: 2, fill: r.temperature_c > prof.max_temp_c ? "var(--critical)" : "var(--cold)" }));
+  });
+  return s;
+}
+
+function renderFleet() {
+  const f = $("fleet");
+  f.replaceChildren();
+  if (!S.trucks.length) { f.append(el("div", { class: "empty" }, "No trucks yet. Load or upload data to start.")); return; }
+  const rank = { ALERTING: 0, RECOVERING: 1, SENSOR_SILENT: 2, PENDING: 3, OK: 4 };
+  const trucks = [...S.trucks].sort((a, b) => (rank[a.state] ?? 9) - (rank[b.state] ?? 9) || a.truck_id.localeCompare(b.truck_id));
+  const counts = {};
+  trucks.forEach((tr) => { counts[tr.state] = (counts[tr.state] || 0) + 1; });
+  $("fleetNote").textContent = Object.entries(counts).map(([k, v]) => `${v} ${STATE[k] ? STATE[k].label.toLowerCase() : k}`).join(" · ");
+  for (const tr of trucks) {
+    const open = S.alerts.filter((a) => a.truck_id === tr.truck_id && a.status === "OPEN");
+    const m = STATE[tr.state] || STATE.OK;
+    const card = el("button", {
+      class: `card${tr.truck_id === S.selected ? " selected" : ""}`, type: "button",
+      style: `--state-color:${m.color}`, "aria-pressed": tr.truck_id === S.selected ? "true" : "false",
+      onclick: () => select(tr.truck_id),
+    },
+      el("div", {}, el("span", { class: "id" }, tr.truck_id), " ", stateBadge(tr.state)),
+      el("div", { class: "temp" }, fmtC(tr.latest_temperature_c)),
+      el("div", { class: "meta" }, `${tr.profile} profile · ${tr.reading_count} readings`),
+      el("div", { class: "meta", style: "text-align:right" }, `last seen ${hhmm(t(tr.last_seen_ts))} UTC`),
+      sparkline(S.readings[tr.truck_id]),
+      open.length ? el("div", { class: "chips" }, open.map((a) => el("span", { style: "display:inline-flex;gap:4px" }, typeBadge(a.type), sevBadge(a.severity)))) : null,
+      el("div", { class: "verdict" }, tr.verdict || ""),
+    );
+    f.append(card);
+  }
+}
+
+function select(id) {
+  S.selected = id;
+  sessionStorage.setItem("cc.selected", id);
+  renderFleet();
+  renderDetail();
+  $("detail").scrollIntoView({ behavior: "smooth", block: "nearest" });
+}
+
+// ------------------------------------------------------------------ chart
+function niceStep(rangeMin) {
+  const steps = [5, 10, 15, 30, 60, 120, 180, 360, 720, 1440, 2880, 10080];
+  return steps.find((s) => rangeMin / s <= 8) || steps[steps.length - 1];
+}
+
+function renderDetail() {
+  const wrap = $("chartWrap"), head = $("detailHead"), ta = $("truckAlerts");
+  wrap.replaceChildren(); head.replaceChildren(); ta.replaceChildren(); $("tableWrap").replaceChildren();
+  const p = S.readings[S.selected];
+  const tr = S.trucks.find((x) => x.truck_id === S.selected);
+  if (!p || !tr) { $("detailTitle").textContent = "Temperature over time"; wrap.append(el("div", { class: "empty" }, "Select a truck to see its readings.")); return; }
+  const prof = p.profile;
+  $("detailTitle").textContent = `${tr.truck_id} · temperature over time`;
+  head.append(
+    el("span", { class: "big" }, fmtC(tr.latest_temperature_c)), stateBadge(tr.state),
+    el("span", { class: "muted small" },
+      `Profile ${prof.name}: safe ${prof.min_temp_c === null ? "≤" : fmtC(prof.min_temp_c) + " to"} ${fmtC(prof.max_temp_c)} · alert after ${prof.min_duration_min} min · clear inside ${prof.min_temp_c === null ? "" : fmtC(prof.clear_low_temp_c) + " to "}${fmtC(prof.clear_temp_c)} for ${prof.clear_duration_min} min`));
+  const alerts = S.alerts.filter((a) => a.truck_id === tr.truck_id);
+  wrap.append(chart(p, alerts));
+  if (S.showTable) $("tableWrap").append(dataTable(p));
+  if (!alerts.length) ta.append(el("div", { class: "muted small" }, "No alerts for this truck. ", (p.suppressed || []).length ? `${p.suppressed.length} short excursion(s) were ignored as blips.` : ""));
+  alerts.forEach((a) => ta.append(alertCard(a, true)));
+  (p.suppressed || []).forEach((s) => ta.append(el("div", { class: "alert", style: "--sev-color:var(--text-3)" },
+    el("div", { class: "top" }, badge("", "○", "Ignored blip"), el("span", { class: "facts" }, `${hhmm(t(s.started_at))} · ${fmtMin(s.duration_min)} · peak ${fmtC(s.peak_c)}`)),
+    el("div", { class: "reason", style: "margin-top:6px" }, s.reason))));
+}
+
+function chart(p, alerts) {
+  const rs = p.readings, prof = p.profile;
+  const W = 900, H = 340, m = { l: 46, r: 92, t: 22, b: 30 };
+  const box = el("div");
+  if (!rs.length) { box.append(el("div", { class: "empty" }, "No readings.")); return box; }
+  const times = rs.map((r) => +t(r.ts)), temps = rs.map((r) => r.temperature_c);
+  const silent = alerts.filter((a) => a.type === "SENSOR_SILENT");
+  let x0 = Math.min(...times), x1 = Math.max(...times);
+  silent.forEach((a) => { x1 = Math.max(x1, +t(a.resolved_at || a.last_violation_at)); });
+  if (x1 - x0 < 10 * 60e3) { x1 = x0 + 10 * 60e3; }
+  const padT = (x1 - x0) * 0.02; x0 -= padT; x1 += padT;
+  const limLo = prof.min_temp_c ?? Math.min(...temps);
+  let y0 = Math.floor(Math.min(...temps, limLo) - 1), y1 = Math.ceil(Math.max(...temps, prof.max_temp_c) + 1);
+  if (prof.critical_temp_c <= Math.max(...temps) + 1.5) y1 = Math.max(y1, Math.ceil(prof.critical_temp_c + 0.5));
+  if (prof.min_temp_c !== null && prof.critical_low_temp_c >= Math.min(...temps) - 1.5) y0 = Math.min(y0, Math.floor(prof.critical_low_temp_c - 0.5));
+  const X = (v) => m.l + ((v - x0) / (x1 - x0)) * (W - m.l - m.r);
+  const Y = (v) => m.t + (1 - (v - y0) / (y1 - y0)) * (H - m.t - m.b);
+  const s = svg("svg", { class: "chart", viewBox: `0 0 ${W} ${H}`, role: "img",
+    "aria-label": `Temperature of ${p.truck_id}: ${rs.length} readings from ${hhmm(t(rs[0].ts))} to ${hhmm(t(rs[rs.length - 1].ts))} UTC, safe range up to ${prof.max_temp_c} °C, ${alerts.length} alert(s).` });
+  const defs = svg("defs", {},
+    svg("pattern", { id: "hatch", width: 6, height: 6, patternUnits: "userSpaceOnUse", patternTransform: "rotate(45)" },
+      svg("rect", { width: 6, height: 6, fill: "var(--surface)" }),
+      svg("line", { x1: 0, y1: 0, x2: 0, y2: 6, stroke: "var(--silent)", "stroke-width": 1.5, opacity: 0.45 })),
+    svg("clipPath", { id: "plot" }, svg("rect", { x: m.l, y: m.t, width: W - m.l - m.r, height: H - m.t - m.b })));
+  s.append(defs);
+  const plot = svg("g", { "clip-path": "url(#plot)" });
+
+  // safe band
+  const bandTop = Y(prof.max_temp_c), bandBot = prof.min_temp_c === null ? H - m.b : Y(prof.min_temp_c);
+  plot.append(svg("rect", { x: m.l, y: bandTop, width: W - m.l - m.r, height: bandBot - bandTop, fill: "var(--safe-band)" }));
+
+  // grid + y axis
+  const yStep = (y1 - y0) > 14 ? 4 : (y1 - y0) > 7 ? 2 : 1;
+  for (let v = Math.ceil(y0 / yStep) * yStep; v <= y1; v += yStep) {
+    s.append(svg("line", { x1: m.l, x2: W - m.r, y1: Y(v), y2: Y(v), stroke: "var(--grid)", "stroke-width": 1 }));
+    s.append(svg("text", { x: m.l - 8, y: Y(v) + 4, "text-anchor": "end" }, `${v}°`));
+  }
+  // x axis
+  const stepMin = niceStep((x1 - x0) / 60e3), stepMs = stepMin * 60e3;
+  const multiDay = new Date(x0).getUTCDate() !== new Date(x1).getUTCDate();
+  for (let v = Math.ceil(x0 / stepMs) * stepMs; v <= x1; v += stepMs) {
+    s.append(svg("line", { x1: X(v), x2: X(v), y1: H - m.b, y2: H - m.b + 4, stroke: "var(--axis)" }));
+    s.append(svg("text", { x: X(v), y: H - m.b + 17, "text-anchor": "middle" }, multiDay ? dayhhmm(new Date(v)) : hhmm(new Date(v))));
+  }
+  s.append(svg("line", { x1: m.l, x2: W - m.r, y1: H - m.b, y2: H - m.b, stroke: "var(--axis)" }));
+  s.append(svg("text", { x: W - m.r, y: H - 2, "text-anchor": "end" }, "UTC"));
+
+  // ignored blips
+  (p.suppressed || []).forEach((b) => {
+    const a = X(+t(b.started_at)), z = Math.max(X(+t(b.ended_at)), a + 6);
+    plot.append(svg("rect", { x: a, y: m.t, width: z - a, height: H - m.t - m.b, fill: "var(--text-3)", opacity: 0.14 }, svg("title", {}, b.reason)));
+    s.append(svg("text", { x: a + 3, y: H - m.b - 6, "font-size": 10 }, "blip ignored"));
+  });
+  // silence
+  let labelRow = 0;
+  const topLabel = (x, text, color) => {
+    s.append(svg("text", { x: Math.min(x + 4, W - m.r - 230), y: labelRow % 2 ? m.t + 13 : m.t - 7, "font-size": 11, "font-weight": 600, fill: color || "var(--text)" }, text));
+    labelRow++;
+  };
+  silent.forEach((a) => {
+    const xa = X(+t(a.started_at)), xb = X(+t(a.resolved_at || a.last_violation_at));
+    plot.append(svg("rect", { x: xa, y: m.t, width: Math.max(2, xb - xa), height: H - m.t - m.b, fill: "url(#hatch)", opacity: 0.9 }, svg("title", {}, a.reason)));
+    topLabel(xa, `⦸ sensor silent · ${fmtMin(a.duration_min)} · ${a.status === "OPEN" ? "OPEN" : "resolved " + hhmm(t(a.resolved_at))}`, "var(--silent)");
+  });
+  // alert episodes
+  const lastTs = Math.max(...times);
+  alerts.filter((a) => a.type !== "SENSOR_SILENT").forEach((a) => {
+    const xa = X(+t(a.started_at));
+    const end = a.resolved_at ? +t(a.resolved_at) : Math.max(lastTs, +t(a.last_violation_at));
+    const xb = Math.max(X(end), xa + 4);
+    const col = SEV_COLOR[a.severity];
+    plot.append(svg("rect", { x: xa, y: m.t, width: xb - xa, height: H - m.t - m.b, fill: col, opacity: a.severity === "CRITICAL" ? 0.13 : 0.16 }, svg("title", {}, a.reason)));
+    const xf = X(+t(a.fired_at));
+    plot.append(svg("line", { x1: xf, x2: xf, y1: m.t, y2: H - m.b, stroke: col, "stroke-width": 1.5, "stroke-dasharray": "4 3" }));
+    topLabel(xa, `${a.type === "TEMP_LOW" ? "❄ too cold" : "▲ too warm"} · ${a.severity} · fired ${hhmm(t(a.fired_at))}${a.status === "RESOLVED" ? " · resolved " + hhmm(t(a.resolved_at)) : " · OPEN"}`);
+  });
+
+  // limit lines (labels in the right margin)
+  const limitLine = (v, label, color, dash) => {
+    plot.append(svg("line", { x1: m.l, x2: W - m.r, y1: Y(v), y2: Y(v), stroke: color, "stroke-width": 1.25, "stroke-dasharray": dash }));
+    s.append(svg("text", { x: W - m.r + 6, y: Y(v) + 4, "font-size": 10.5 }, label));
+  };
+  limitLine(prof.max_temp_c, `${prof.max_temp_c.toFixed(1)}° limit`, "var(--critical)", "6 4");
+  if (prof.critical_temp_c >= y0 && prof.critical_temp_c <= y1) limitLine(prof.critical_temp_c, `${prof.critical_temp_c.toFixed(1)}° critical`, "var(--critical)", "2 3");
+  if (prof.min_temp_c !== null) {
+    limitLine(prof.min_temp_c, `${prof.min_temp_c.toFixed(1)}° limit`, "var(--cold)", "6 4");
+    if (prof.critical_low_temp_c >= y0 && prof.critical_low_temp_c <= y1) limitLine(prof.critical_low_temp_c, `${prof.critical_low_temp_c.toFixed(1)}° freezing`, "var(--cold)", "2 3");
+  }
+
+  // line: solid, dashed across bridged gaps, broken across silence
+  const expected = (prof.expected_interval_min || 5) * 60e3;
+  const silenceMs = (prof.silence_min || 10) * 60e3;
+  for (let i = 1; i < rs.length; i++) {
+    const a = rs[i - 1], b = rs[i], gap = +t(b.ts) - +t(a.ts);
+    if (gap > silenceMs) continue;
+    plot.append(svg("line", { x1: X(+t(a.ts)), y1: Y(a.temperature_c), x2: X(+t(b.ts)), y2: Y(b.temperature_c),
+      stroke: "var(--series)", "stroke-width": 2, "stroke-linecap": "round", "stroke-dasharray": gap > expected * 1.5 ? "4 4" : null }));
+  }
+  // bridged (missing) readings
+  alerts.forEach((a) => (a.bridged_gaps || []).forEach((g) => {
+    const gt = +t(g);
+    const i = rs.findIndex((r) => +t(r.ts) > gt);
+    if (i <= 0) return;
+    const a0 = rs[i - 1], a1 = rs[i], f = (gt - +t(a0.ts)) / (+t(a1.ts) - +t(a0.ts));
+    const yv = a0.temperature_c + f * (a1.temperature_c - a0.temperature_c);
+    plot.append(svg("circle", { cx: X(gt), cy: Y(yv), r: 4.5, fill: "var(--surface)", stroke: "var(--text-2)", "stroke-width": 1.5 },
+      svg("title", {}, `Missing reading at ${hhmm(new Date(gt))} UTC, bridged (gap ≤ ${prof.max_gap_min} min)`)));
+    s.append(svg("text", { x: X(gt), y: Y(yv) - 9, "text-anchor": "middle", "font-size": 10 }, "missing"));
+  }));
+  // points
+  rs.forEach((r) => {
+    const warm = r.temperature_c > prof.max_temp_c, cold = prof.min_temp_c !== null && r.temperature_c < prof.min_temp_c;
+    plot.append(svg("circle", { cx: X(+t(r.ts)), cy: Y(r.temperature_c), r: warm || cold ? 4 : 3,
+      fill: warm ? "var(--critical)" : cold ? "var(--cold)" : "var(--series)", stroke: "var(--surface)", "stroke-width": 1.5 }));
+  });
+  s.append(plot);
+
+  // hover layer: crosshair + tooltip on the nearest reading
+  const cross = svg("line", { y1: m.t, y2: H - m.b, stroke: "var(--text-3)", "stroke-width": 1, opacity: 0 });
+  const ring = svg("circle", { r: 6, fill: "none", stroke: "var(--text)", "stroke-width": 1.5, opacity: 0 });
+  s.append(cross, ring);
+  const tip = el("div", { class: "tip", role: "tooltip" });
+  const hit = svg("rect", { x: m.l, y: m.t, width: W - m.l - m.r, height: H - m.t - m.b, fill: "transparent" });
+  hit.addEventListener("mousemove", (ev) => {
+    const r = s.getBoundingClientRect();
+    const vx = ((ev.clientX - r.left) / r.width) * W;
+    const tm = x0 + ((vx - m.l) / (W - m.l - m.r)) * (x1 - x0);
+    let best = rs[0];
+    for (const q of rs) if (Math.abs(+t(q.ts) - tm) < Math.abs(+t(best.ts) - tm)) best = q;
+    const bx = X(+t(best.ts)), by = Y(best.temperature_c);
+    cross.setAttribute("x1", bx); cross.setAttribute("x2", bx); cross.setAttribute("opacity", 1);
+    ring.setAttribute("cx", bx); ring.setAttribute("cy", by); ring.setAttribute("opacity", 1);
+    const warm = best.temperature_c > prof.max_temp_c, cold = prof.min_temp_c !== null && best.temperature_c < prof.min_temp_c;
+    const inAlert = alerts.find((a) => a.type !== "SENSOR_SILENT" && +t(best.ts) >= +t(a.started_at) && +t(best.ts) <= +t(a.resolved_at || a.last_violation_at || a.started_at) + 1);
+    tip.replaceChildren(
+      el("div", { class: "muted" }, `${dayhhmm(t(best.ts))} UTC`),
+      el("b", {}, fmtC(best.temperature_c)),
+      best.humidity_pct !== null ? el("span", { class: "muted" }, ` · ${Math.round(best.humidity_pct)} % RH`) : null,
+      el("div", { style: `margin-top:4px;color:${warm ? "var(--critical)" : cold ? "var(--cold)" : "var(--good-text)"}` },
+        warm ? `▲ above ${prof.max_temp_c.toFixed(1)} °C` : cold ? `❄ below ${prof.min_temp_c.toFixed(1)} °C` : "✓ in range"),
+      inAlert ? el("div", { class: "muted" }, `In ${inAlert.severity.toLowerCase()} alert episode`) : null);
+    const px = (bx / W) * r.width, py = (by / H) * r.height;
+    tip.style.left = `${Math.min(px + 14, r.width - 170)}px`;
+    tip.style.top = `${Math.max(0, py - 60)}px`;
+    tip.style.opacity = 1;
+  });
+  hit.addEventListener("mouseleave", () => { tip.style.opacity = 0; cross.setAttribute("opacity", 0); ring.setAttribute("opacity", 0); });
+  s.append(hit);
+  box.append(s, tip);
+  return box;
+}
+
+function dataTable(p) {
+  const prof = p.profile;
+  return el("table", { class: "data" },
+    el("thead", {}, el("tr", {}, el("th", {}, "Time (UTC)"), el("th", { style: "text-align:right" }, "Temperature"), el("th", { style: "text-align:right" }, "Humidity"), el("th", {}, "Status"))),
+    el("tbody", {}, p.readings.map((r) => {
+      const warm = r.temperature_c > prof.max_temp_c, cold = prof.min_temp_c !== null && r.temperature_c < prof.min_temp_c;
+      return el("tr", {}, el("td", { class: "mono" }, dayhhmm(t(r.ts))), el("td", { class: "num" }, fmtC(r.temperature_c)),
+        el("td", { class: "num" }, r.humidity_pct === null ? "–" : `${r.humidity_pct} %`),
+        el("td", {}, warm ? "▲ too warm" : cold ? "❄ too cold" : "✓ in range"));
+    })));
+}
+
+// ------------------------------------------------------------------ alerts
+function alertCard(a, compact) {
+  const facts = a.type === "SENSOR_SILENT"
+    ? `no data from ${hhmm(t(a.started_at))} · ${fmtMin(a.duration_min)}`
+    : `${hhmm(t(a.started_at))}–${hhmm(t(a.last_violation_at))} · ${fmtMin(a.duration_min)} · ${a.type === "TEMP_LOW" ? "lowest" : "peak"} ${fmtC(a.peak_c)} · fired ${hhmm(t(a.fired_at))}`;
+  return el("article", { class: `alert${a.status === "RESOLVED" ? " resolved" : ""}`, style: `--sev-color:${a.type === "SENSOR_SILENT" ? "var(--silent)" : SEV_COLOR[a.severity]}` },
+    el("div", { class: "top" },
+      sevBadge(a.severity), typeBadge(a.type),
+      compact ? null : el("button", { class: "truck", type: "button", onclick: () => select(a.truck_id) }, a.truck_id),
+      badge(`st-${a.status}`, a.status === "OPEN" ? "●" : "✓", a.status),
+      el("span", { class: "facts" }, facts)),
+    el("div", { class: "summary" }, a.summary || ""),
+    el("div", { class: "reason" }, el("strong", {}, "Why: "), a.reason),
+    el("details", {},
+      el("summary", {}, `History (${(a.events || []).length} events)${(a.evidence || []).length ? ` · evidence (${a.evidence.length} readings)` : ""}`),
+      el("ul", { class: "timeline" }, (a.events || []).map((e) => el("li", {}, el("span", { class: "mono" }, hhmm(t(e.at))), el("span", { class: "ev" }, e.event.replaceAll("_", " ").toLowerCase()), el("span", {}, e.detail)))),
+      (a.evidence || []).length ? el("div", { class: "evidence" }, a.evidence.map((r) => el("span", {}, `${hhmm(t(r.timestamp))} ${Number(r.temperature_c).toFixed(1)}°`))) : null,
+      el("div", { class: "muted mono", style: "margin-top:6px" }, a.alert_id)));
+}
+
+function renderAlertFeed() {
+  const box = $("alerts"), ty = $("typeFilter").value, tk = $("truckFilter").value;
+  const tf = $("truckFilter"), cur = tf.value;
+  tf.replaceChildren(el("option", { value: "" }, "All trucks"), ...S.trucks.map((x) => el("option", { value: x.truck_id }, x.truck_id)));
+  tf.value = S.trucks.some((x) => x.truck_id === cur) ? cur : "";
+  const sevRank = { CRITICAL: 0, WARNING: 1 };
+  const list = S.alerts
+    .filter((a) => (!S.status || a.status === S.status) && (!ty || a.type === ty) && (!tk || a.truck_id === tk))
+    .sort((a, b) => (a.status === b.status ? 0 : a.status === "OPEN" ? -1 : 1) || sevRank[a.severity] - sevRank[b.severity] || +t(b.fired_at) - +t(a.fired_at));
+  box.replaceChildren();
+  if (!list.length) box.append(el("div", { class: "empty" }, S.status === "OPEN" ? "No open alerts. The fleet is quiet." : "No alerts match these filters."));
+  list.forEach((a) => box.append(alertCard(a, false)));
+}
+
+// ------------------------------------------------------------------ data actions
+async function loadDemo(dataset) {
+  const shuffle = $("shuffle").checked;
+  toast(`Loading ${dataset === "seed" ? "case-study data" : "edge cases"}${shuffle ? " in random order" : ""}…`);
+  try {
+    const r = await api("/demo/load", { method: "POST", key: S.ingest, body: { dataset, shuffle } });
+    toast(`Loaded: ${r.accepted} new, ${r.duplicates} duplicate, ${r.conflicts} conflicting, ${r.rejected} rejected · ${r.alert_events} alert change(s).`, "ok");
+    await refresh();
+  } catch (e) { toast(e.status === 403 ? "That key cannot ingest. Use the ingest key." : `Load failed: ${e.message}`, "err"); }
+}
+async function uploadFile(file) {
+  let rows;
+  try {
+    const data = JSON.parse(await file.text());
+    rows = Array.isArray(data) ? data : data.readings;
+    if (!Array.isArray(rows)) throw new Error("expected {\"readings\": [...]} or a list");
+  } catch (e) { toast(`Could not read ${file.name}: ${e.message}`, "err"); return; }
+  const tot = { accepted: 0, duplicates: 0, conflicts: 0, rejected: [] };
+  try {
+    for (let i = 0; i < rows.length; i += 1000) {
+      const r = await api("/readings", { method: "POST", key: S.ingest, body: { readings: rows.slice(i, i + 1000) } });
+      tot.accepted += r.accepted; tot.duplicates += r.duplicates; tot.conflicts += r.conflicts.length;
+      tot.rejected.push(...r.rejected.map((x) => ({ ...x, index: x.index + i })));
+    }
+    const rej = tot.rejected.length ? ` First rejection: row ${tot.rejected[0].index}, ${tot.rejected[0].reason}.` : "";
+    toast(`${file.name}: ${tot.accepted} new, ${tot.duplicates} duplicate, ${tot.conflicts} conflicting, ${tot.rejected.length} rejected.${rej}`, tot.rejected.length ? "" : "ok");
+    await refresh();
+  } catch (e) { toast(e.status === 403 ? "That key cannot ingest. Use the ingest key." : `Upload failed: ${e.message}`, "err"); }
+}
+let resetArmed = null;
+async function resetData() {
+  const b = $("resetBtn");
+  if (!resetArmed) {
+    b.textContent = "Click again to delete all data";
+    resetArmed = setTimeout(() => { resetArmed = null; b.textContent = "Reset data"; }, 4000);
+    return;
+  }
+  clearTimeout(resetArmed); resetArmed = null; b.textContent = "Reset data";
+  try { await api("/demo/reset", { method: "POST", key: S.ingest }); toast("All readings and alerts deleted.", "ok"); S.selected = ""; await refresh(); }
+  catch (e) { toast(`Reset failed: ${e.message}`, "err"); }
+}
+
+// ------------------------------------------------------------------ wiring
+function saveKeys(read, ingest) {
+  S.read = read.trim(); S.ingest = ingest.trim();
+  if (S.read) sessionStorage.setItem("cc.read", S.read); else sessionStorage.removeItem("cc.read");
+  if (S.ingest) sessionStorage.setItem("cc.ingest", S.ingest); else sessionStorage.removeItem("cc.ingest");
+  applyMeta();
+}
+function applyMeta() {
+  const demo = !!(S.meta && S.meta.demo_mode);
+  $("demoButtons").classList.toggle("hidden", !demo);
+  $("resetBtn").classList.toggle("hidden", !demo);
+  $("dataPanel").classList.toggle("hidden", !S.ingest || !S.read);
+  if (S.meta) $("silencePill").textContent = `Silence watch: ${S.meta.watch_silence ? "on (live clock)" : "off (replay mode)"}`;
+}
+function schedule() {
+  clearInterval(S.timer);
+  if ($("auto").checked) S.timer = setInterval(() => { if (!document.hidden) refresh(); }, 10000);
+}
+
+$("connectForm").addEventListener("submit", (e) => { e.preventDefault(); saveKeys($("readKey").value, $("ingestKey").value); refresh(); });
+$("keysBtn").addEventListener("click", () => { $("dlgRead").value = S.read; $("dlgIngest").value = S.ingest; $("keysDialog").showModal(); });
+$("keysDialog").addEventListener("close", () => {
+  const v = $("keysDialog").returnValue;
+  if (v === "save") { saveKeys($("dlgRead").value, $("dlgIngest").value); refresh(); }
+  if (v === "forget") { saveKeys("", ""); S.trucks = []; S.alerts = []; S.readings = {}; renderAll(); setConn(false, "no key"); showConnect(true); }
+});
+$("refreshBtn").addEventListener("click", refresh);
+$("auto").addEventListener("change", schedule);
+$("tableBtn").addEventListener("click", () => {
+  S.showTable = !S.showTable;
+  $("tableBtn").setAttribute("aria-pressed", String(S.showTable));
+  $("tableBtn").textContent = S.showTable ? "Hide data table" : "Show data table";
+  $("tableWrap").classList.toggle("hidden", !S.showTable);
+  renderDetail();
+});
+document.querySelectorAll("[data-load]").forEach((b) => b.addEventListener("click", () => loadDemo(b.dataset.load)));
+$("upload").addEventListener("change", (e) => { const f = e.target.files[0]; if (f) uploadFile(f); e.target.value = ""; });
+$("resetBtn").addEventListener("click", resetData);
+document.querySelectorAll(".seg button").forEach((b) => b.addEventListener("click", () => {
+  S.status = b.dataset.status;
+  document.querySelectorAll(".seg button").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
+  renderAlertFeed();
+}));
+$("typeFilter").addEventListener("change", renderAlertFeed);
+$("truckFilter").addEventListener("change", renderAlertFeed);
+
+(async function init() {
+  try { S.meta = await api("/meta", { key: "" }); } catch { S.meta = null; }
+  applyMeta();
+  if (!S.read) { showConnect(true); setConn(false, "enter a read key"); $("modeText").textContent = "Not connected"; }
+  await refresh();
+  schedule();
+})();
+</script>
+</body>
+</html>

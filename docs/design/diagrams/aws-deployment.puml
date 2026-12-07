@@ -1,0 +1,39 @@
+@startuml aws-deployment
+' High-level production deployment on AWS (target design, not deployed).
+title Production deployment on AWS (high-level target design)
+left to right direction
+skinparam shadowing false
+skinparam defaultFontName Helvetica
+skinparam defaultFontSize 13
+skinparam ArrowFontSize 11
+skinparam rectangle {
+  RoundCorner 8
+}
+
+rectangle "Reefer trucks\n(sensors)" as trucks
+
+package "AWS" {
+  rectangle "IoT Core\n(device ingestion)" as iot
+  queue "Kinesis stream\n(partitioned by truck_id)" as stream
+  rectangle "Alert engine\n(Lambda)" as engine
+  database "DynamoDB\n(live truck state)" as state
+  folder "S3\n(readings and alert history)" as s3
+  queue "SQS dead-letter queue\n(failed records)" as dlq
+  rectangle "SNS\n(notifications)" as sns
+  rectangle "CloudWatch\n(logs, metrics, alarms)" as cw
+}
+
+actor "Ops team" as ops
+
+trucks --> iot : readings
+iot --> stream : forward
+stream --> engine : ordered per truck
+stream --> s3 : archive raw readings
+engine --> state : read / update state
+engine --> s3 : alert history
+engine --> sns : alert events
+engine ..> dlq : failed records
+sns --> ops : notify
+engine ..> cw : logs and metrics
+dlq ..> cw : alarm on backlog
+@enduml

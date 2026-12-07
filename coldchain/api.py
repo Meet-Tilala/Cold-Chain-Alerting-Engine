@@ -8,18 +8,21 @@ import asyncio
 import hmac
 import logging
 import os
+import random
 import sqlite3
 from contextlib import asynccontextmanager
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
+from pathlib import Path
 from typing import Any, Literal
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from fastapi.security import APIKeyHeader
 from pydantic import BaseModel, Field
 
 from . import __version__
 from .config import load_config
+from .ingest import load_records
 from .logs import setup_json_logging
 from .service import ColdChainService
 from .store import Store
@@ -27,6 +30,15 @@ from .store import Store
 log = logging.getLogger("coldchain.api")
 
 MAX_BATCH = 1000
+ROOT = Path(__file__).resolve().parent.parent
+DASHBOARD = Path(__file__).resolve().parent / "static" / "dashboard.html"
+DASHBOARD_HEADERS = {
+    "Cache-Control": "no-store",
+    "X-Content-Type-Options": "nosniff",
+    "Content-Security-Policy": ("default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' "
+                                "'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'"),
+}
+DEMO_DATASETS = {"seed": "sensor_readings.json", "edge_cases": "edge_cases.json"}
 
 
 def _keys(name: str) -> tuple[str, ...]:
@@ -44,6 +56,10 @@ class Settings:
         default_factory=lambda: os.environ.get("WATCH_SILENCE", "true").lower() in ("1", "true", "yes"))
     watchdog_interval_s: float = field(default_factory=lambda: float(os.environ.get("WATCHDOG_INTERVAL_S", "60")))
     log_level: str = field(default_factory=lambda: os.environ.get("LOG_LEVEL", "INFO"))
+    # Demo mode adds "load sample data" and "reset" buttons to the dashboard. Off by default.
+    demo_mode: bool = field(
+        default_factory=lambda: os.environ.get("DEMO_MODE", "false").lower() in ("1", "true", "yes"))
+    data_dir: str = field(default_factory=lambda: os.environ.get("DATA_DIR", str(ROOT / "data")))
 
 
 # ------------------------------------------------------------------ request / response models
@@ -51,6 +67,11 @@ class Settings:
 class ReadingsIn(BaseModel):
     readings: list[Any] = Field(..., min_length=1, max_length=MAX_BATCH,
                                 description="Rows like {truck_id, timestamp, temperature_c, humidity_pct}")
+
+
+class DemoLoadIn(BaseModel):
+    dataset: Literal["seed", "edge_cases"] = "seed"
+    shuffle: bool = False
 
 
 class IngestOut(BaseModel):
@@ -160,6 +181,66 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         for a in truck["open_alerts"]:
             a.pop("evidence", None)
         return truck
+
+    @app.get("/trucks/{truck_id}/readings", dependencies=[Depends(require("read"))],
+             summary="A truck's readings with its profile limits and suppressed blips (for charts)")
+    def get_truck_readings(request: Request, truck_id: str, limit: int = Query(2000, ge=1, le=10000)):
+        store = request.app.state.store
+        truck = store.truck(truck_id)
+        if truck is None:
+            raise HTTPException(404, f"no readings for truck {truck_id}")
+        readings = store.readings_for(truck_id)[-limit:]
+        profile = asdict(request.app.state.service.config.profile_for(truck_id))
+        return {
+            "truck_id": truck_id,
+            "state": truck["state"],
+            "profile": profile,
+            "readings": [{"ts": r.ts.isoformat(), "temperature_c": r.temperature_c, "humidity_pct": r.humidity_pct}
+                         for r in readings],
+            "suppressed": truck["suppressed"],
+        }
+
+    # ------------------------------------------------------------------ dashboard and demo
+
+    @app.get("/", include_in_schema=False)
+    def root():
+        return RedirectResponse("/dashboard")
+
+    @app.get("/dashboard", include_in_schema=False)
+    def dashboard():
+        # Static page; it holds no data and calls the API with the key the user enters.
+        return FileResponse(DASHBOARD, media_type="text/html", headers=DASHBOARD_HEADERS)
+
+    @app.get("/meta", summary="Service mode for the dashboard (no data exposed)")
+    def meta(request: Request):
+        s: Settings = request.app.state.settings
+        return {"version": __version__, "demo_mode": s.demo_mode, "watch_silence": s.watch_silence,
+                "datasets": list(DEMO_DATASETS) if s.demo_mode else []}
+
+    def _demo_only(request: Request) -> None:
+        if not request.app.state.settings.demo_mode:
+            raise HTTPException(404, "demo mode is off (set DEMO_MODE=true)")
+
+    @app.post("/demo/load", dependencies=[Depends(require("ingest")), Depends(_demo_only)],
+              summary="Demo mode: ingest a bundled dataset, optionally shuffled")
+    def demo_load(body: DemoLoadIn, request: Request):
+        rows = load_records(Path(request.app.state.settings.data_dir) / DEMO_DATASETS[body.dataset])
+        if body.shuffle:
+            random.shuffle(rows)
+        totals = {"accepted": 0, "duplicates": 0, "conflicts": 0, "rejected": 0, "alert_events": 0}
+        for i in range(0, len(rows), MAX_BATCH):
+            out = request.app.state.service.ingest(rows[i:i + MAX_BATCH])
+            for k in totals:
+                totals[k] += out[k] if isinstance(out[k], int) else len(out[k])
+        log.info("demo dataset loaded", extra={"event": "DEMO_LOAD", "dataset": body.dataset, **totals})
+        return {"dataset": body.dataset, "shuffled": body.shuffle, **totals}
+
+    @app.post("/demo/reset", dependencies=[Depends(require("ingest")), Depends(_demo_only)],
+              summary="Demo mode: delete all readings and alerts")
+    def demo_reset(request: Request):
+        request.app.state.store.reset()
+        log.info("demo data reset", extra={"event": "DEMO_RESET"})
+        return {"status": "reset"}
 
     @app.get("/health", summary="Liveness and counters (no data exposed)")
     def health(request: Request):
