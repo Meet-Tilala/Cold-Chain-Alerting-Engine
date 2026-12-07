@@ -112,7 +112,7 @@ Keys go in the `X-API-Key` header and are compared in constant time. The ingest 
 coldchain/   engine.py (state machine)  ingest.py  config.py  models.py  cli.py
              store.py (SQLite)  service.py  api.py  summary.py  logs.py
 config/profiles.yaml      data/sensor_readings.json  data/edge_cases.json
-tests/ (88)               starter/alert_utils.py (original, kept to prove its defects)
+docs/SOLUTION_DESIGN.pdf  tests/ (88)               starter/alert_utils.py (original, kept to prove its defects)
 Dockerfile  render.yaml  deploy/README.md  .github/workflows/ci.yml  .env.example
 ```
 
